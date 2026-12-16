@@ -1,0 +1,922 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ACW Identity · Test API",
+    "description": "Synthetic tests only. Use your workspace key as a Bearer token. Review changes require the same-origin operator console.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/v1/verifications": {
+      "post": {
+        "tags": [
+          "Test verifications"
+        ],
+        "summary": "Create",
+        "description": "Create a ten-minute hosted session. Supply the returned URL only to the intended tester.",
+        "operationId": "create_v1_verifications_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Create"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workspaceKey": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Test verifications"
+        ],
+        "summary": "Recent",
+        "description": "List newest sessions first. Claim values are available only on the detail endpoint.",
+        "operationId": "recent_v1_verifications_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workspaceKey": []
+          }
+        ]
+      }
+    },
+    "/v1/verifications/{sid}": {
+      "get": {
+        "tags": [
+          "Test verifications"
+        ],
+        "summary": "Detail",
+        "description": "Read test results. Claims are volatile and expire after five minutes.",
+        "operationId": "detail_v1_verifications__sid__get",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workspaceKey": []
+          }
+        ]
+      }
+    },
+    "/v1/verifications/{sid}/cancel": {
+      "post": {
+        "tags": [
+          "Test verifications"
+        ],
+        "summary": "Cancel",
+        "description": "Cancel an open session. This also invalidates its hosted link.",
+        "operationId": "cancel_v1_verifications__sid__cancel_post",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workspaceKey": []
+          }
+        ]
+      }
+    },
+    "/v1/verifications/{sid}/review": {
+      "get": {
+        "tags": [
+          "Test case review"
+        ],
+        "summary": "Review",
+        "operationId": "review_v1_verifications__sid__review_get",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "workspaceKey": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Test case review"
+        ],
+        "summary": "Decide",
+        "operationId": "decide_v1_verifications__sid__review_post",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "operator": []
+          }
+        ]
+      }
+    },
+    "/v1/verifications/{sid}/review/screen": {
+      "post": {
+        "tags": [
+          "Test case review"
+        ],
+        "summary": "Screen",
+        "operationId": "screen_v1_verifications__sid__review_screen_post",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "operator": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AgeClaims": {
+        "properties": {
+          "age_over_18": {
+            "type": "boolean",
+            "const": true,
+            "title": "Age Over 18"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "age_over_18"
+        ],
+        "title": "AgeClaims"
+      },
+      "Create": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,80}$",
+            "title": "Reference",
+            "description": "Opaque reference only. Use synthetic data."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "age_over_18"
+            ],
+            "title": "Type",
+            "default": "identity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference"
+        ],
+        "title": "Create"
+      },
+      "Decision": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "sanctions": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "complete",
+              "flagged"
+            ],
+            "title": "Sanctions"
+          },
+          "pep": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "complete",
+              "flagged"
+            ],
+            "title": "Pep"
+          },
+          "ownership": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "complete",
+              "flagged"
+            ],
+            "title": "Ownership"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "complete",
+              "flagged"
+            ],
+            "title": "Purpose"
+          },
+          "risk": {
+            "type": "string",
+            "enum": [
+              "unrated",
+              "standard",
+              "elevated"
+            ],
+            "title": "Risk"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "needs_review",
+              "approved",
+              "rejected"
+            ],
+            "title": "Decision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "sanctions",
+          "pep",
+          "ownership",
+          "purpose",
+          "risk",
+          "decision"
+        ],
+        "title": "Decision"
+      },
+      "Event": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "title": "At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "simulated",
+              "sandbox_verified",
+              "declined",
+              "failed",
+              "expired",
+              "cancelled"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "at",
+          "status"
+        ],
+        "title": "Event"
+      },
+      "Evidence": {
+        "properties": {
+          "claims": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityClaims"
+              },
+              {
+                "$ref": "#/components/schemas/AgeClaims"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claims"
+          },
+          "available_until": {
+            "type": "string",
+            "title": "Available Until"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "simulator",
+              "eudi_sandbox"
+            ],
+            "title": "Source"
+          },
+          "test_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Test Only"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "claims",
+          "available_until",
+          "source",
+          "test_only"
+        ],
+        "title": "Evidence"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "IdentityClaims": {
+        "properties": {
+          "given_name": {
+            "type": "string",
+            "title": "Given Name"
+          },
+          "family_name": {
+            "type": "string",
+            "title": "Family Name"
+          },
+          "birth_date": {
+            "type": "string",
+            "title": "Birth Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "given_name",
+          "family_name",
+          "birth_date"
+        ],
+        "title": "IdentityClaims"
+      },
+      "Page": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "Page"
+      },
+      "Review": {
+        "properties": {
+          "test_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Test Only"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "history": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "History"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "needs_review",
+              "approved",
+              "rejected"
+            ],
+            "title": "Decision"
+          },
+          "screening": {
+            "type": "string",
+            "enum": [
+              "not_run",
+              "running",
+              "error",
+              "candidate",
+              "no_hit"
+            ],
+            "title": "Screening"
+          },
+          "screening_enabled": {
+            "type": "boolean",
+            "title": "Screening Enabled"
+          },
+          "evidence_available": {
+            "type": "boolean",
+            "title": "Evidence Available"
+          },
+          "flagged": {
+            "type": "boolean",
+            "title": "Flagged"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "test_only",
+          "revision",
+          "history",
+          "latest",
+          "decision",
+          "screening",
+          "screening_enabled",
+          "evidence_available",
+          "flagged"
+        ],
+        "title": "Review"
+      },
+      "ScreenRequest": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "send_test_data": {
+            "type": "boolean",
+            "title": "Send Test Data"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "send_test_data"
+        ],
+        "title": "ScreenRequest"
+      },
+      "Session": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "simulator",
+              "eudi_sandbox"
+            ],
+            "title": "Provider"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "age_over_18"
+            ],
+            "title": "Type"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "simulated",
+              "sandbox_verified",
+              "declined",
+              "failed",
+              "expired",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "expires_at": {
+            "type": "string",
+            "title": "Expires At"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "required_claims": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required Claims"
+          },
+          "test_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Test Only"
+          },
+          "verification_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verification Url"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Evidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "needs_review",
+                  "approved",
+                  "rejected"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Decision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "reference",
+          "provider",
+          "type",
+          "status",
+          "created_at",
+          "updated_at",
+          "expires_at",
+          "events",
+          "required_claims",
+          "test_only",
+          "verification_url",
+          "result"
+        ],
+        "title": "Session"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "workspaceKey": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "operator": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-acw"
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Verify · ACW Identity</title>
+  <link rel="stylesheet" href="/static/holder.css">
+  <script src="/static/holder.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#2555e7"/>
+        <path d="M5 27 16 7h4l-2.5 9L11 27zM20 13l11 14h-6l-7-9zM17.5 22l3 5h-6z" fill="white"/>
+      </svg><strong>ACW</strong> Identity
+    </div>
+    <span class="mode" id="mode">Test only</span>
+  </header>
+  <main>
+    <article>
+      <section id="progress" role="status"><div class="spinner"></div>Opening your session…</section>
+      <section id="request" hidden>
+        <div class="symbol" aria-hidden="true">
+          <svg width="35" height="35" viewBox="0 0 36 36" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="7" width="30" height="22" rx="5"/><path d="M21 15h7m-7 6h5M8 23q5-6 10 0"/><circle cx="13" cy="15" r="3.1"/>
+          </svg>
+        </div>
+        <h1 id="heading"></h1>
+        <p id="subtitle"></p>
+        <div class="summary">
+          <h2 id="scope">Requested information</h2>
+          <dl id="fields"></dl>
+        </div>
+        <div id="handover" hidden>
+          <div class="qr"><img id="qr" alt="Scan to open this page on your phone" width="146" height="146"></div>
+          <p>Scan with your phone’s camera. Open the wallet from your phone’s browser.</p>
+        </div>
+        <p class="note" id="note"></p>
+        <div class="actions">
+          <button type="button" class="primary" id="accept">Share test data</button>
+          <a class="primary" id="wallet" hidden>Open test wallet</a>
+          <button type="button" id="decline">Decline</button>
+        </div>
+        <div class="expires"><span id="timer"></span></div>
+      </section>
+      <section id="receipt" hidden tabindex="-1">
+        <div class="symbol" id="mark" aria-hidden="true"></div>
+        <h1 id="outcome"></h1>
+        <p id="message"></p>
+        <button type="button" id="retry" hidden>Try again</button>
+      </section>
+      <noscript>Enable JavaScript to use this test session.</noscript>
+    </article>
+    <footer><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="8" width="12" height="10" rx="2"/><path d="M6 8V6a4 4 0 0 1 8 0v2m-4 4v2"/></svg> Test credentials only. Never share real identity data.</footer>
+  </main>
+</body>
+</html>

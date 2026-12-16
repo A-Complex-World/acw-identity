@@ -1,0 +1,23 @@
+# Local workstation only. Use the Dockerfile and an Application for Dokploy.
+name: acw-identity-local
+services:
+  identity:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      ACW_ADMIN_PASSWORD: ${ACW_ADMIN_PASSWORD:?Launch with bash Start.command first}
+      ACW_BASE_URL: http://127.0.0.1:8000
+      ACW_DATA_DIR: /data
+      ACW_PROVIDER: simulator
+    volumes:
+      - identity-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+volumes:
+  identity-data:

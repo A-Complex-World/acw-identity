@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!requirements.txt
+!*.py
+!static
+static/**
+!static/*.css
+!static/*.js
+!static/*.html
+!static/*.svg

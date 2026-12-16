@@ -1,0 +1,8 @@
+secrets/
+*.jws
+*.jwt
+*.der
+*.pfx
+*.jks
+registration-certificate*.json
+sandbox.env

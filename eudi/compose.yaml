@@ -1,0 +1,92 @@
+# Dedicated, single-host test stack. No ports are published here.
+# Give only "identity" and "wallet" HTTPS domains on your isolated proxy.
+services:
+  identity:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      ACW_ADMIN_PASSWORD: ${ACW_ADMIN_PASSWORD:?Set a randomly generated password}
+      ACW_BASE_URL: ${ACW_BASE_URL:?Use the full HTTPS app origin}
+      ACW_PROVIDER: eudi_sandbox
+      ACW_DATA_DIR: /data
+      EUDI_VERIFIER_URL: http://verifier:8080
+      EUDI_WALLET_ORIGIN: ${EUDI_WALLET_ORIGIN:?Set a separate wallet HTTPS origin}
+      EUDI_CLIENT_ID: x509_hash:${ACW_ACCESS_HASH:?Base64url SHA256 of RP certificate DER}
+      EUDI_ISSUER_CERT_SHA256: ${EUDI_ISSUER_CERT_SHA256:?Provide a trusted PID leaf certificate pin}
+      EUDI_INTENDED_USE_ID: acw_test
+      EUDI_PID_VCT: urn:eudi:pid:de:1
+      ACW_WEBHOOK_URL: ${ACW_WEBHOOK_URL:-}
+      ACW_WEBHOOK_SECRET: ${ACW_WEBHOOK_SECRET:-}
+      ACW_OPENSANCTIONS_TEST_KEY: ${ACW_OPENSANCTIONS_TEST_KEY:-}
+    volumes:
+      - identity-data:/data
+    networks: [acw]
+    depends_on: [verifier]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+
+  verifier:
+    # v0.12.0, GitHub Container Registry. Never assign a domain to this service.
+    image: ghcr.io/eu-digital-identity-wallet/eudi-srv-verifier-endpoint@sha256:b56390f2078f9ce705f2b20db86fdd52297c0a587dd4110c82f173c223a3a07f
+    labels:
+      traefik.enable: "false"
+    networks: [acw]
+    environment:
+      SERVER_PORT: "8080"
+      VERIFIER_PUBLICURL: ${EUDI_WALLET_ORIGIN:?Set a separate wallet HTTPS origin}
+      VERIFIER_CLIENTIDPREFIX: x509_hash
+      VERIFIER_ORIGINALCLIENTID: ${ACW_ACCESS_HASH:?Set access certificate hash}
+      VERIFIER_ACCESS_CERTIFICATE_SIGNING_ALGORITHM: ES256
+      VERIFIER_ACCESS_CERTIFICATE_KEYSTORE: file:///acw/access.p12
+      VERIFIER_ACCESS_CERTIFICATE_KEYSTORE_TYPE: pkcs12
+      VERIFIER_ACCESS_CERTIFICATE_KEYSTORE_PASSWORD: ${ACW_P12_PASSWORD:?Set private keystore password}
+      VERIFIER_ACCESS_CERTIFICATE_ALIAS: acw
+      VERIFIER_ACCESS_CERTIFICATE_PASSWORD: ${ACW_P12_PASSWORD:?Set private keystore password}
+      VERIFIER_INTENDEDUSES_0_ID: acw_test
+      VERIFIER_INTENDEDUSES_0_DESCRIPTION: ACW sandbox PID presentation
+      VERIFIER_INTENDEDUSES_0_REGISTRATIONCERTIFICATE: ${ACW_REGISTRATION_JWS:?Provide RP registration certificate JWT}
+      VERIFIER_TRUSTVALIDATOR_SERVICEURL: ${ACW_TRUST_URL:?Requires an independently configured trust validator /trust endpoint}
+      VERIFIER_ATTESTATIONCLASSIFICATIONS_PID_VCTS: urn:eudi:pid:de:1
+      VERIFIER_VALIDATION_STATUSCHECK_ENABLED: "true"
+      VERIFIER_DEFAULTHTTPRESPONSEMODE: DirectPostJwt
+      VERIFIER_REQUESTJWT_EMBED: ByReference
+      VERIFIER_REQUESTJWT_REQUESTURIMETHOD: Post
+      VERIFIER_ALLOWEDREDIRECTURISCHEMES: https
+      VERIFIER_MAXAGE: PT10M
+      VERIFIER_PRESENTATIONS_CLEANUP_MAXAGE: PT15M
+      LOGGING_LEVEL_ROOT: ERROR
+      LOGGING_LEVEL_EU_EUROPA_EC_EUDI: ERROR
+    volumes:
+      - type: bind
+        source: ${ACW_P12_FILE:?Provide an absolute path on the deployment host}
+        target: /acw/access.p12
+        read_only: true
+        bind:
+          create_host_path: false
+    # The reference implementation may log credentials. Suppress Docker log capture.
+    logging:
+      driver: "none"
+    security_opt: [no-new-privileges:true]
+
+  wallet:
+    image: nginx:1.30.9-alpine3.24
+    depends_on: [verifier]
+    networks: [acw]
+    volumes:
+      - type: bind
+        source: ./wallet.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  identity-data:
+networks:
+  acw: {}

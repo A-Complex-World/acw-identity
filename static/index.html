@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex,nofollow">
+  <title>ACW Identity</title>
+  <link rel="stylesheet" href="/static/console.css">
+  <link rel="stylesheet" href="/static/review.css">
+  <script src="/static/review.js" defer></script>
+  <script src="/static/console.js" defer></script>
+</head>
+<body>
+  <div id="loading" role="status">Connecting to ACW Identity…</div>
+  <noscript>Enable JavaScript to use the ACW Identity console.</noscript>
+  <section id="login" hidden>
+    <div class="login-panel">
+      <div class="brand"></div>
+      <form id="login-form" method="post">
+        <div class="eyebrow">Operator console</div>
+        <h1>Sign in</h1>
+        <p>Manage your verification sessions and API keys.</p>
+        <label for="password">Admin password</label>
+        <div class="password-field">
+          <input required type="password" id="password" name="password" autocomplete="current-password" maxlength="512" autocapitalize="off" spellcheck="false">
+          <button type="button" class="icon-button" data-action="show-password" aria-controls="password" aria-label="Show password" data-icon="eye"></button>
+        </div>
+        <div role="alert" class="error"></div>
+        <button type="submit" class="primary">Sign in <span data-icon="arrow"></span></button>
+      </form>
+      <div class="login-foot"><span data-icon="flask"></span> Test environment · Synthetic data only</div>
+    </div>
+    <div class="login-art" aria-hidden="true">
+      <div class="art"></div>
+    </div>
+  </section>
+  <div id="app" hidden>
+    <a class="skip" href="#main">Skip to content</a>
+    <aside id="rail">
+      <div class="brand"></div>
+      <button class="icon-button" id="menu-button" data-icon="menu" data-action="menu" aria-label="Toggle navigation" aria-controls="navigation" aria-expanded="false"></button>
+      <div id="navigation">
+        <label class="workspace-switch" for="workspace">
+          <span class="sr">Active workspace</span>
+          <span class="avatar" id="workspace-avatar"></span>
+          <select id="workspace" aria-label="Active workspace"></select>
+          <span data-icon="chevrons"></span>
+        </label>
+        <nav aria-label="Console">
+          <div class="nav-group">Workspace</div>
+          <a href="#sessions"><span data-icon="stack"></span>Sessions</a>
+          <a href="#workspaces"><span data-icon="grid"></span>Workspaces</a>
+          <div class="nav-group">Developers</div>
+          <a href="#keys"><span data-icon="key"></span>API keys</a>
+          <a href="#docs"><span data-icon="book"></span>API reference</a>
+        </nav>
+        <div class="rail-foot">
+          <div class="profile"><span class="avatar" data-icon="user"></span><span>Operator<small>Administrator</small></span></div>
+          <button type="button" class="icon-button" data-action="logout" data-icon="logout" title="Sign out" aria-label="Sign out"></button>
+        </div>
+      </div>
+    </aside>
+    <div class="shell">
+      <header class="topbar">
+        <div class="crumb"><span data-icon="grid"></span><span id="current-name"></span><span class="slash">/</span><strong id="current-page"></strong></div>
+        <div class="env"><span data-icon="flask"></span><span id="provider"></span></div>
+      </header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-heading"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

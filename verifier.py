@@ -1,0 +1,278 @@
+"""Private adapter to the EU reference verifier endpoint. Test PID only.
+
+The backend implements the cryptography, trust policy, status checks and
+OpenID4VP protocol. This adapter cannot accept a presentation from a browser.
+See VERIFIER.md for the required verifier and trust configuration.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import http.client
+import json
+import os
+import re
+import secrets
+import time
+from dataclasses import dataclass, field
+from datetime import date
+from urllib.parse import urlencode, urlsplit
+
+_ID = re.compile(r"[A-Za-z0-9_-]{16,256}")
+_PATHS = {
+    "given_name": ["given_name"],
+    "family_name": ["family_name"],
+    "birth_date": ["birthdate"],
+    "age_over_18": ["age_equal_or_over", "18"],
+}
+_MAX_BYTES = 256 * 1024
+
+
+class VerifierError(Exception):
+    """Configuration or upstream failure. Never include request or response data."""
+
+
+@dataclass(frozen=True, repr=False)
+class Transaction:
+    transaction_id: str
+    wallet_url: str
+    nonce: str
+
+
+@dataclass(frozen=True)
+class Outcome:
+    status: str
+    claims: dict[str, str | bool] = field(default_factory=dict, repr=False)
+
+
+def _unique(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError("Duplicate key")
+        result[key] = value
+    return result
+
+
+def _object(raw: bytes) -> dict:
+    obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+    if type(obj) is not dict:
+        raise ValueError("JSON object required")
+    return obj
+
+
+def _origin(value: str, *, public: bool) -> str:
+    # Only deployment configuration supplies an origin. Never follow a redirect
+    # or open the request_uri that is destined for the wallet.
+    try:
+        parts = urlsplit(value)
+        if (re.fullmatch(r"https?://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/?", value)
+                and parts.hostname and parts.port != 0
+                and (parts.scheme == "https" or (not public and (
+                    parts.hostname == "127.0.0.1" or
+                    re.fullmatch(r"[a-z][a-z0-9-]*", parts.hostname)
+                )))):
+            return value.rstrip("/")
+    except ValueError:
+        pass
+    raise VerifierError("Invalid verifier origin")
+
+
+def _check_claims(claims):
+    if (not isinstance(claims, (list, tuple)) or not claims
+            or any(not isinstance(k, str) or k not in _PATHS for k in claims)
+            or len(set(claims)) != len(claims)
+            or ("age_over_18" in claims and len(claims) != 1)):
+        raise VerifierError("Unsupported PID query")
+
+
+def _check_issuer(compact: str, pins: set[str]) -> bool:
+    # Additional narrowing of the backend's trusted issuers, never a substitute
+    # for verifying the SD-JWT. Only the exact signing leaf may match the pin.
+    if not isinstance(compact, str) or not compact.isascii():
+        return False
+    try:
+        issuer, _, key_binding = compact.partition("~")
+        if issuer.count(".") != 2 or key_binding.rsplit("~", 1)[-1].count(".") != 2:
+            return False
+        head = issuer.split(".", 1)[0]
+        if len(head) > 65536 or not re.fullmatch(r"[A-Za-z0-9_-]+", head):
+            return False
+        header = _object(base64.urlsafe_b64decode(head + "=" * (-len(head) % 4)))
+        chain = header.get("x5c")
+        if (header.get("alg") != "ES256" or not isinstance(chain, list) or not chain
+                or not isinstance(chain[0], str) or not chain[0]
+                or any(k in header for k in ("jwk", "jku", "x5u"))):
+            return False
+        leaf = base64.b64decode(chain[0], validate=True)
+        return hashlib.sha256(leaf).hexdigest() in pins
+    except (ValueError, RecursionError):
+        return False
+
+
+def _filter(payload: dict, claims, vct: str) -> Outcome:
+    # Accept only validated output of /utilities/validations/sdJwtVc.
+    # No claims are taken directly from the encoded JWT or its disclosures.
+    now = time.time()
+    if (payload.get("vct") != vct or "error" in payload or "errors" in payload
+            or not isinstance(payload.get("iss"), str) or not payload["iss"].strip()
+            or type(payload.get("exp")) is not int or now >= payload["exp"]
+            or type(payload.get("nbf", 0)) is not int or now < payload.get("nbf", 0)):
+        return Outcome("failed")
+    selected = {}
+    for name in claims:
+        value = payload
+        for component in _PATHS[name]:
+            value = value.get(component) if isinstance(value, dict) else None
+        if name == "age_over_18":
+            if value is not True:
+                return Outcome("failed")
+        elif name == "birth_date":
+            try:
+                if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+                    return Outcome("failed")
+                if date.fromisoformat(value) > date.today():
+                    return Outcome("failed")
+            except ValueError:
+                return Outcome("failed")
+        elif (not isinstance(value, str) or not value.strip() or len(value) > 256
+              or not value.isprintable()):
+            return Outcome("failed")
+        selected[name] = value
+    return Outcome("verified", selected)
+
+
+class Verifier:
+    """Blocking client for one configured RP. Call in a worker, not an event loop."""
+
+    @classmethod
+    def from_env(cls):
+        return cls(os.environ)
+
+    def __init__(self, env):
+        self._backend = urlsplit(_origin(env.get("EUDI_VERIFIER_URL", ""), public=False))
+        self._wallet = _origin(env.get("EUDI_WALLET_ORIGIN", ""), public=True)
+        self._app_url = env.get("ACW_BASE_URL", "")
+        self._client = env.get("EUDI_CLIENT_ID", "")
+        self._use = env.get("EUDI_INTENDED_USE_ID", "")
+        self._age_use = env.get("EUDI_AGE_INTENDED_USE_ID") or self._use
+        self._vct = env.get("EUDI_PID_VCT") or "urn:eudi:pid:de:1"
+        self._pins = {x.strip().lower() for x in env.get("EUDI_ISSUER_CERT_SHA256", "").split(",")}
+        self._token = env.get("EUDI_VERIFIER_TOKEN", "")
+        if not re.fullmatch(r"x509_hash:[A-Za-z0-9_-]{43}", self._client):
+            raise VerifierError("Invalid EUDI_CLIENT_ID")
+        if not all(re.fullmatch(r"[A-Za-z0-9:_.-]{1,160}", x) for x in (self._use, self._age_use, self._vct)):
+            raise VerifierError("Missing or invalid intended use or PID type")
+        if not all(re.fullmatch(r"[0-9a-f]{64}", x) for x in self._pins):
+            raise VerifierError("Missing or invalid issuer signing certificate pin")
+        if self._token and not re.fullmatch(r"[A-Za-z0-9_~./+=-]{1,4096}", self._token):
+            raise VerifierError("Invalid verifier token")
+
+    def _request(self, method, path, *, body=None, form=False):
+        headers = {"Accept": "application/json", "Cache-Control": "no-store"}
+        if self._token:
+            headers["Authorization"] = "Bearer " + self._token
+        data = None
+        if body is not None:
+            if form:
+                data = urlencode(body).encode()
+                headers["Content-Type"] = "application/x-www-form-urlencoded"
+            else:
+                data = json.dumps(body).encode()
+                headers["Content-Type"] = "application/json"
+        connection = (http.client.HTTPSConnection if self._backend.scheme == "https"
+                      else http.client.HTTPConnection)
+        try:
+            # No redirects or environment proxy. HTTPSConnection verifies CA and hostname.
+            conn = connection(self._backend.hostname, self._backend.port, timeout=5)
+            try:
+                conn.request(method, path, data, headers)
+                with conn.getresponse() as res:
+                    if res.status not in (200, 400, 404):
+                        raise VerifierError("Unexpected verifier HTTP status")
+                    raw = res.read(_MAX_BYTES + 1)
+                    if len(raw) > _MAX_BYTES:
+                        raise VerifierError("Oversized verifier reply")
+                    if res.status == 404 or (res.status == 400 and not raw):
+                        return res.status, {}
+                    if res.headers.get_content_type() != "application/json":
+                        raise VerifierError("Expected verifier JSON")
+                    return res.status, _object(raw)
+            finally:
+                conn.close()
+        except (OSError, ValueError, RecursionError, http.client.HTTPException):
+            raise VerifierError("Verifier inaccessible or invalid reply") from None
+
+    def start(self, claims, redirect_uri_template: str | None = None) -> Transaction:
+        _check_claims(claims)
+        nonce = secrets.token_urlsafe(32)
+        request = {
+            "profile": "haip",
+            "nonce": nonce,
+            "response_mode": "direct_post.jwt",
+            "jar_mode": "by_reference",
+            "request_uri_method": "post",
+            "intended_use_id": self._age_use if "age_over_18" in claims else self._use,
+            "dcql_query": {"credentials": [{
+                "id": "pid",
+                "format": "dc+sd-jwt",
+                "meta": {"vct_values": [self._vct]},
+                "require_cryptographic_holder_binding": True,
+                "claims": [{"path": _PATHS[name]} for name in claims],
+            }]},
+        }
+        if redirect_uri_template is not None:
+            origin = _origin(self._app_url, public=True)
+            template = re.escape(origin) + r"/return#[A-Za-z0-9._-]{16,512}\.\{RESPONSE_CODE\}"
+            if not isinstance(redirect_uri_template, str) or not re.fullmatch(template, redirect_uri_template):
+                raise VerifierError("Invalid browser return template")
+            request["wallet_response_redirect_uri_template"] = redirect_uri_template
+        status, reply = self._request("POST", "/ui/presentations", body=request)
+        tx_id = reply.get("transaction_id")
+        uri = reply.get("request_uri")
+        if (status != 200 or "error" in reply or reply.get("client_id") != self._client
+                or reply.get("request_uri_method") != "post"
+                or not isinstance(tx_id, str) or not _ID.fullmatch(tx_id)
+                or not isinstance(uri, str)
+                or not re.fullmatch(re.escape(self._wallet) + r"/wallet/request\.jwt/[A-Za-z0-9_-]{16,256}", uri)):
+            raise VerifierError("Verifier declined or returned an unexpected request")
+        scheme = "eu-eaap" if redirect_uri_template is not None else "openid4vp"
+        link = scheme + "://?" + urlencode({
+            "client_id": self._client, "request_uri": uri, "request_uri_method": "post",
+        })
+        return Transaction(tx_id, link, nonce)
+
+    def poll(self, transaction_id: str, nonce: str, claims, response_code: str | None = None) -> Outcome:
+        _check_claims(claims)
+        if (not isinstance(transaction_id, str) or not _ID.fullmatch(transaction_id)
+                or not isinstance(nonce, str) or not _ID.fullmatch(nonce)):
+            raise VerifierError("Invalid saved transaction")
+        path = "/ui/presentations/" + transaction_id
+        if response_code is not None:
+            if not isinstance(response_code, str) or not _ID.fullmatch(response_code):
+                raise VerifierError("Invalid wallet return code")
+            path += "?" + urlencode({"response_code": response_code})
+        status, reply = self._request("GET", path)
+        if status == 404:
+            return Outcome("expired")
+        if status == 400:
+            # Previous versions use an empty 400 while waiting. The caller
+            # enforces a local expiry even if a transaction never completes.
+            waiting = not reply or reply == {"error": "PresentationNotSubmitted"}
+            return Outcome("pending" if waiting else "failed")
+        if reply.get("error") is not None or reply.get("error_description") is not None:
+            denied = reply.get("error") == "access_denied" and reply.get("vp_token") is None
+            return Outcome("declined" if denied else "failed")
+        tokens = reply.get("vp_token")
+        if not isinstance(tokens, dict) or set(tokens) != {"pid"}:
+            return Outcome("failed")
+        items = tokens["pid"]
+        if not isinstance(items, list) or len(items) != 1 or not _check_issuer(items[0], self._pins):
+            return Outcome("failed")
+        # Use the validation endpoint (not the process-only utility) with the
+        # original server nonce. Audience defaults to this backend's client_id.
+        status, payload = self._request("POST", "/utilities/validations/sdJwtVc",
+                                        body={"sd_jwt_vc": items[0], "nonce": nonce}, form=True)
+        if status != 200:
+            return Outcome("failed")
+        return _filter(payload, claims, self._vct)

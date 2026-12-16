@@ -1,0 +1,2 @@
+# Optional, offline certificate and request-object tooling only.
+cryptography>=46,<51
