@@ -26,6 +26,12 @@ _PATHS = {
     "age_over_18": ["age_equal_or_over", "18"],
 }
 _MAX_BYTES = 256 * 1024
+_TRUST_STEPS = frozenset({
+    "issuer_format", "issuer_certificate", "issuer_signature", "issuer_validity", "issuer_profile",
+    "status_reference", "status_origin", "status_download", "status_format", "status_certificate",
+    "status_signature", "status_validity", "status_subject", "status_freshness", "status_list",
+    "status_index", "status_not_valid",
+})
 
 
 class VerifierError(Exception):
@@ -43,6 +49,8 @@ class Transaction:
 class Outcome:
     status: str
     claims: dict[str, str | bool] = field(default_factory=dict, repr=False)
+    # Internal check label only. Never return this to the holder or workspace.
+    step: str | None = field(default=None, compare=False, repr=False)
 
 
 def _unique(items):
@@ -86,42 +94,55 @@ def _check_claims(claims):
         raise VerifierError("Unsupported PID query")
 
 
-def _check_issuer(compact: str, pins: set[str], *, dyou=False) -> bool:
+def _issuer_failure(compact: str, pins: set[str], *, dyou=False) -> str | None:
     # Additional narrowing of the backend's trusted issuers, never a substitute
     # for verifying the SD-JWT. Only the exact signing leaf may match the pin.
     if not isinstance(compact, str) or not compact.isascii():
-        return False
+        return "presentation_format"
     try:
         issuer, _, key_binding = compact.partition("~")
         if issuer.count(".") != 2 or key_binding.rsplit("~", 1)[-1].count(".") != 2:
-            return False
+            return "presentation_format"
         head = issuer.split(".", 1)[0]
         if len(head) > 65536 or not re.fullmatch(r"[A-Za-z0-9_-]+", head):
-            return False
+            return "issuer_header"
         header = _object(base64.urlsafe_b64decode(head + "=" * (-len(head) % 4)))
         chain = header.get("x5c")
         if (header.get("alg") != "ES256" or not isinstance(chain, list) or not chain
                 or not isinstance(chain[0], str) or not chain[0]
                 or any(k in header for k in ("jwk", "jku", "x5u"))):
-            return False
-        leaf = base64.b64decode(chain[0], validate=True)
-        if dyou:
-            if len(chain) != 1 or header.get("typ") != "dc+sd-jwt":
-                return False
-            # The isolated validator rechecks the signed issuer JWT and signed
-            # status list. Never forward the disclosures or holder binding.
-            connection = http.client.HTTPConnection("trust", 8080, timeout=20)
-            try:
-                connection.request("POST", "/pid", json.dumps({"issuer_jwt": issuer}),
-                                   {"Content-Type":"application/json"})
-                with connection.getresponse() as reply:
-                    return (reply.status == 200 and reply.headers.get_content_type() == "application/json"
-                            and _object(reply.read(1024)).get("trusted") is True)
-            finally:
-                connection.close()
-        return hashlib.sha256(leaf).hexdigest() in pins
+            return "issuer_header"
+        if not dyou:
+            leaf = base64.b64decode(chain[0], validate=True)
+            return None if hashlib.sha256(leaf).hexdigest() in pins else "issuer_pin"
+        if len(chain) != 1 or header.get("typ") != "dc+sd-jwt":
+            return "issuer_header"
+        # Match the trust service's Base64 handling for an unpadded x5c.
+        # Forward the original, signed bytes without rewriting the header.
+        base64.b64decode(chain[0] + "=" * (-len(chain[0]) % 4), validate=True)
+    except (ValueError, RecursionError):
+        return "issuer_encoding"
+
+    # Never forward the disclosures or holder binding to the private validator.
+    connection = http.client.HTTPConnection("trust", 8080, timeout=20)
+    try:
+        connection.request("POST", "/pid", json.dumps({"issuer_jwt": issuer}),
+                           {"Content-Type":"application/json"})
+        with connection.getresponse() as reply:
+            if reply.status != 200 or reply.headers.get_content_type() != "application/json":
+                return "trust_service"
+            raw = reply.read(1025)
+            if len(raw) > 1024:
+                return "trust_service"
+            result = _object(raw)
+            if result == {"trusted": True} and result["trusted"] is True:
+                return None
+            step = result.get("step")
+            return step if isinstance(step, str) and step in _TRUST_STEPS else "trust_rejected"
     except (ValueError, RecursionError, OSError, http.client.HTTPException):
-        return False
+        return "trust_service"
+    finally:
+        connection.close()
 
 
 def _filter(payload: dict, claims, vct: str) -> Outcome:
@@ -132,7 +153,7 @@ def _filter(payload: dict, claims, vct: str) -> Outcome:
             or not isinstance(payload.get("iss"), str) or not payload["iss"].strip()
             or type(payload.get("exp")) is not int or now >= payload["exp"]
             or type(payload.get("nbf", 0)) is not int or now < payload.get("nbf", 0)):
-        return Outcome("failed")
+        return Outcome("failed", step="credential_metadata")
     selected = {}
     for name in claims:
         value = payload
@@ -140,18 +161,18 @@ def _filter(payload: dict, claims, vct: str) -> Outcome:
             value = value.get(component) if isinstance(value, dict) else None
         if name == "age_over_18":
             if value is not True:
-                return Outcome("failed")
+                return Outcome("failed", step="age_threshold")
         elif name == "birth_date":
             try:
                 if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
-                    return Outcome("failed")
+                    return Outcome("failed", step="birthdate")
                 if date.fromisoformat(value) > date.today():
-                    return Outcome("failed")
+                    return Outcome("failed", step="birthdate")
             except ValueError:
-                return Outcome("failed")
+                return Outcome("failed", step="birthdate")
         elif (not isinstance(value, str) or not value.strip() or len(value) > 256
               or not value.isprintable()):
-            return Outcome("failed")
+            return Outcome("failed", step="name")
         selected[name] = value
     return Outcome("verified", selected)
 
@@ -284,20 +305,26 @@ class Verifier:
             # Previous versions use an empty 400 while waiting. The caller
             # enforces a local expiry even if a transaction never completes.
             waiting = not reply or reply == {"error": "PresentationNotSubmitted"}
-            return Outcome("pending" if waiting else "failed")
+            return Outcome("pending") if waiting else Outcome("failed", step="response_code")
         if reply.get("error") is not None or reply.get("error_description") is not None:
             denied = reply.get("error") == "access_denied" and reply.get("vp_token") is None
-            return Outcome("declined" if denied else "failed")
+            return Outcome("declined") if denied else Outcome("failed", step="wallet_error")
         tokens = reply.get("vp_token")
         if not isinstance(tokens, dict) or set(tokens) != {"pid"}:
-            return Outcome("failed")
+            return Outcome("failed", step="presentation_query")
         items = tokens["pid"]
-        if not isinstance(items, list) or len(items) != 1 or not _check_issuer(items[0], self._pins, dyou=self._dyou):
-            return Outcome("failed")
+        if not isinstance(items, list) or len(items) != 1:
+            return Outcome("failed", step="presentation_count")
+        failure = _issuer_failure(items[0], self._pins, dyou=self._dyou)
+        if failure is not None:
+            return Outcome("failed", step=failure)
         # Use the validation endpoint (not the process-only utility) with the
         # original server nonce. Audience defaults to this backend's client_id.
-        status, payload = self._request("POST", "/utilities/validations/sdJwtVc",
-                                        body={"sd_jwt_vc": items[0], "nonce": nonce}, form=True)
+        try:
+            status, payload = self._request("POST", "/utilities/validations/sdJwtVc",
+                                            body={"sd_jwt_vc": items[0], "nonce": nonce}, form=True)
+        except VerifierError:
+            return Outcome("failed", step="credential_validation")
         if status != 200:
-            return Outcome("failed")
+            return Outcome("failed", step="credential_validation")
         return _filter(payload, claims, self._vct)

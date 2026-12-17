@@ -73,6 +73,7 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         expect(phone.locator("#heading")).to_have_text("Confirm your identity")
         assert phone.url == origin+"/verify"
         expect(phone.locator("#fields")).to_contain_text("Date of birth")
+        expect(phone.locator("#note")).to_contain_text("Camera app")
         phone.get_by_role("button", name="Continue on this phone").tap()
         expect(phone.locator("#wallet")).to_be_visible(timeout=12000)
         primary = phone.get_by_role("link", name="Open d-you", exact=True)
@@ -119,6 +120,15 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         assert reply.status_code == 200, reply.status_code
         redirect = reply.json()["redirect_uri"]
         assert redirect.startswith(origin+"/return#")
+        # A scanner's isolated browser and the default browser do not share
+        # the initial cookie. This return must not consume the response.
+        other = browser.new_page(service_workers="block")
+        other.route("**/*", intercept)
+        other.goto(redirect)
+        expect(other.locator("#outcome")).to_have_text("Browser session unavailable")
+        expect(other.locator("#message")).to_contain_text("Camera app")
+        expect(other.locator("#retry")).to_be_hidden()
+        other.close()
         phone.goto(redirect)
         outcome, label = {"declined":("Request declined","Declined"),
                           "verified":("Wallet test complete","Sandbox verified"),

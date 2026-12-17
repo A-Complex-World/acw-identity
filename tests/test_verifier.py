@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from verifier import Outcome, Verifier, VerifierError, _check_issuer
+from verifier import Outcome, Verifier, VerifierError, _issuer_failure
 
 CID = "x509_hash:" + "C" * 43
 TX = "transaction" + "A" * 32
@@ -148,10 +148,27 @@ class VerifierTests(unittest.TestCase):
             reply.headers.get_content_type.return_value = "application/json"
             for trusted in (True, False, "true", 1, None):
                 reply.read.return_value = json.dumps({"trusted":trusted}).encode()
-                self.assertEqual(_check_issuer(token, set(), dyou=True), trusted is True)
+                self.assertEqual(_issuer_failure(token, set(), dyou=True) is None, trusted is True)
                 self.assertEqual(json.loads(conn.request.call_args.args[2]), {"issuer_jwt":issuer})
+            for step in ("status_download", "https://private.example", ["issuer_signature"], None):
+                reply.read.return_value = json.dumps({"trusted":False,"step":step}).encode()
+                self.assertEqual(_issuer_failure(token, set(), dyou=True),
+                                 "status_download" if step == "status_download" else "trust_rejected")
+            reply.read.return_value = b'{"trusted":true,"step":"status_signature"}'
+            self.assertEqual(_issuer_failure(token, set(), dyou=True), "status_signature")
+            reply.read.return_value = b'{"trusted":true}' + b' ' * 1024
+            self.assertEqual(_issuer_failure(token, set(), dyou=True), "trust_service")
+            # Unpadded x5c must still be checked using the unmodified issuer signature.
+            header["x5c"] = [base64.b64encode(b"leaf").decode().rstrip("=")]
+            issuer = base64.urlsafe_b64encode(json.dumps(header).encode()).decode().rstrip("=")+".claims.signature"
+            token = issuer + "~private-disclosure~kb.present.signature"
+            reply.read.return_value = b'{"trusted":false,"step":"status_not_valid"}'
+            self.assertEqual(_issuer_failure(token, set(), dyou=True), "status_not_valid")
+            self.assertEqual(json.loads(conn.request.call_args.args[2]), {"issuer_jwt":issuer})
+            reply.read.return_value = b'{"trusted":true}'
+            self.assertIsNone(_issuer_failure(token, set(), dyou=True))
             conn.request.side_effect = TimeoutError()
-            self.assertFalse(_check_issuer(token, set(), dyou=True))
+            self.assertEqual(_issuer_failure(token, set(), dyou=True), "trust_service")
 
     def test_revalidate_and_minimize(self):
         self.stub.replies = [(200, _vp()), (200, PID)]

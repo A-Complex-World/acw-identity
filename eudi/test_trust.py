@@ -134,9 +134,21 @@ class TrustTests(unittest.TestCase):
 
     def test_tampered_issuer(self):
         token = self.issuer_token().rsplit(".",1)[0] + "." + encode(bytes(64))
-        with self.assertRaises(InvalidSignature):
+        with self.assertRaises(service.CheckError) as caught:
             service.verify_pid(token)
+        self.assertIsInstance(caught.exception.__cause__, InvalidSignature)
         self.assertFalse(self.accept(token))
+
+    def test_only_fixed_step_names_on_private_pid_rejection(self):
+        for token,step in [(self.issuer_token(1),"status_not_valid"),
+                           (self.issuer_token(8),"status_index"),
+                           (self.issuer_token(uri="https://private.example/secret"),"status_origin"),
+                           ("bad.jwt.signature","issuer_format")]:
+            response = self.client.post("/pid",json={"issuer_jwt":token})
+            self.assertEqual(response.json(), {"trusted":False,"step":step})
+        del self.files[URI]
+        response = self.client.post("/pid",json={"issuer_jwt":self.issuer_token()})
+        self.assertEqual(response.json(), {"trusted":False,"step":"status_download"})
 
     def test_no_unsigned_or_changed_list(self):
         self.files[service.LIST_URL] = b"invalid"

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import logging
 import secrets
 import time
 from dataclasses import dataclass
@@ -146,8 +147,10 @@ def router(store, verifier):
             status = {"verified":"sandbox_verified", "pending":"pending", "declined":"declined",
                       "expired":"expired"}.get(outcome.status, "failed")
             claims = outcome.claims
+            step = outcome.step
         except VerifierError:
             status, claims = "failed", None
+            step = "verifier_response"
         with store.write() as db:
             row = lookup(db, sid)
             if status == "pending" and binding.attempts < 5:
@@ -156,6 +159,10 @@ def router(store, verifier):
             response.delete_cookie(cookie, secure=True, httponly=True, samesite="lax")
             if status == "pending":
                 status = "failed"
+                step = "response_timeout"
+            if status == "failed":
+                # Never log identifiers, callback data, verifier payloads or exceptions.
+                logging.getLogger(__name__).warning("EUDI verification failed at %s", step or "unknown")
             return public_view(store.finish(db, row, status, claims))
 
     return api

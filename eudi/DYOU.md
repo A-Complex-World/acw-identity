@@ -23,9 +23,16 @@ Check that the verifier stays on the private network, including after any automa
 
 - Check `https://kyc-dev.d0mains.xyz/healthz` shows `eudi_sandbox` and `test_only: true`. This checks the app and SQLite. Also confirm the private trust container is healthy and the verifier is running.
 - Sign in and select **New session → Identity → Create session**. Use an opaque test reference. The desktop drawer displays a QR. Keep it private.
-- Scan with the **phone camera**, open in the phone's default browser and tap **Continue on this phone → Open d-you**. Confirm the prompt only for the d-you sandbox app. If Safari reports an invalid address, dismiss the error and tap **Try the alternate d-you link**. Both links use the same one-time request. If the wallet already opened and fetched it, start a fresh session to retry. Use the same browser profile on return.
+- On iPhone, use the **Camera app** in Photo mode and tap the link. Skip Code Scanner in Control Center. Its browser can have separate cookies from the browser d-you opens on return. Use a regular tab in your default browser. If you started in Code Scanner, you can rescan with Camera before tapping Continue.
+- Tap **Continue on this phone → Open d-you**. Confirm the prompt only for the d-you sandbox app. If Safari reports an invalid address, dismiss the error and tap **Try the alternate d-you link**. Both links use the same one-time request. If the wallet already opened and fetched it, start a fresh session to retry. Use the same browser profile on return.
 - In the d-you sandbox app check the ACW organisation, purpose, given name, family name and birthdate. Decline the first request. Verify the console shows **Declined**. Then use a fresh session to share the synthetic PID. Expect **Sandbox verified → Go to KYC review**. Claim values are available for five minutes. A successful presentation does not approve the case.
 - If the wallet rejects the request, record only the step, UTC time, wallet version and error category. Never paste the QR, session URL, callback, JWT, PID, credentials or codes into a ticket. Check that the `/wallet/` route preserved its prefix and is reaching port 8081. A working root page on port 8765 does not test this route. Check the browser profile and cookie settings for return errors. Create a fresh session after a failure.
+
+### Troubleshoot a wallet return
+
+- **Browser session unavailable** means ACW could not match the return to the original browser session. Keep the cookie and response code checks enabled. Cancel the pending session, create a fresh one and use the Camera instructions above.
+- **Check unsuccessful** is a terminal result. The private `identity` container logs a fixed check name after `EUDI verification failed at`. Match it to the trial time. The public page, API and webhooks do not expose the check name. Keep the verifier and trust service logs disabled.
+- For `response_code` or `verifier_response`, check the return and private verifier connectivity. For `issuer_*`, check the signing certificate, issuer profile, validity and trust settings. For `status_*`, check the signed list reference, connectivity, revocation certificate, freshness and entry. For `credential_validation`, check the verifier's SD-JWT validation. Preserve the trust checks on every retry.
 
 ## Prepare a fresh bundle locally
 

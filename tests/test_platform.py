@@ -261,8 +261,22 @@ class Sandbox(Base):
     def test_bad_issuer(self):
         body=self.launch()
         self.server.replies=[(200,_vp(b"wrong"))]
-        self.assertEqual(self.guest.post("/flow/pickup",json=body).json()["status"],"failed")
+        with self.assertLogs("flow",level="WARNING") as logs:
+            reply=self.guest.post("/flow/pickup",json=body)
+        self.assertEqual(logs.output,["WARNING:flow:EUDI verification failed at issuer_pin"])
+        self.assertEqual(reply.json()["status"],"failed")
+        self.assertNotIn("issuer_pin",reply.text)
         self.assertIsNone(self.detail()["result"])
+
+    def test_wallet_error_cannot_inject_diagnostic_data(self):
+        body=self.launch()
+        self.server.replies=[(200,{"error":"untrusted input","error_description":"private details"})]
+        with self.assertLogs("flow",level="WARNING") as logs:
+            reply=self.guest.post("/flow/pickup",json=body)
+        self.assertEqual(logs.output,["WARNING:flow:EUDI verification failed at wallet_error"])
+        self.assertEqual(reply.json()["status"],"failed")
+        self.assertNotIn("private details",reply.text)
+        self.assertNotIn("wallet_error",str(self.detail()))
 
     def test_restart_cancels_but_keeps_history(self):
         self.launch()

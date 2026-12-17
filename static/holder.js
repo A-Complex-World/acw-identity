@@ -19,7 +19,11 @@ async function post(path,body){
   const res = await fetch('/flow/'+path,{method:'POST',headers:{'Content-Type':'application/json'},
     credentials:'same-origin',cache:'no-store',body:JSON.stringify(body)});
   const data = await res.json();
-  if(!res.ok) throw new Error(data.detail || 'Request unavailable.');
+  if(!res.ok){
+    const error=new Error(data.detail || 'Request unavailable.');
+    error.status=res.status;
+    throw error;
+  }
   return data;
 }
 function finish(title,body,ok=false,retry=false){
@@ -94,7 +98,7 @@ async function openSession(){
     row.append(label,data);byId('fields').append(row);
   }
   set('note',sim?'The operator can view the sample values for up to five minutes.':
-    'Review the request in your test wallet. After sharing, return in the same browser. Test attributes are available to the operator for up to five minutes.');
+    'Use your default browser. If you used iPhone Code Scanner, rescan with the Camera app before continuing. The operator can view shared test data for five minutes.');
   set('accept',sim?'Share test data':'Continue on this phone');
   byId('accept').onclick=()=>choose(sim?'simulate':'wallet');
   byId('decline').onclick=()=>choose('decline');
@@ -126,7 +130,12 @@ async function receive(){
 }
 function start(){
   closed=false;show('progress');
-  (pickup?receive():openSession()).catch(e=>finish('Request unavailable',e.message,false,true));
+  (pickup?receive():openSession()).catch(e=>{
+    if(pickup && e.status===403){
+      return finish('Browser session unavailable','We could not match this return to the browser that opened the wallet. Ask for a new QR code and scan it with the Camera app. Open the link in a regular tab in your default browser. On iPhone, skip Code Scanner in Control Center.');
+    }
+    finish('Request unavailable',e.message,false,true);
+  });
 }
 byId('retry').onclick=start;
 document.addEventListener('visibilitychange',()=>{if(!pickup)check();});

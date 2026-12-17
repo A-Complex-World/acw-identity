@@ -1,5 +1,6 @@
 """Private d-you test PID trust checks. No simulator, production or generic PKI mode."""
 import base64
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -28,6 +29,19 @@ SERVICES = {
 CRL_URL = re.compile(r"https?://(?:crl\.d-trust\.net|crl\.pid-provider\.bundesdruckerei\.de)/crl/[A-Za-z0-9._-]+\.crl", re.I)
 STATUS_URL = re.compile(r"https://(?:[a-z0-9-]+\.)*pid-provider\.bundesdruckerei\.de/[A-Za-z0-9._~/?=&%-]+")
 MAX_BYTES = 2 * 1024 * 1024
+
+class CheckError(ValueError):
+    """Only a static step name may cross the private /pid interface."""
+    def __init__(self, step):
+        super().__init__(step)
+        self.step = step
+
+@contextmanager
+def checking(step):
+    try:
+        yield
+    except Exception as exc:
+        raise CheckError(step) from exc
 
 def require(condition):
     if not condition:
@@ -160,35 +174,51 @@ def trusted_leaf(chain, kind):
     return cert, ca
 
 def verified_claims(token, typ, role):
-    parts = parse(token, typ)
-    cert, _ = trusted_leaf(parts[0]["x5c"], role)
-    claims = signed(parts, cert, parts[0]["alg"] if role == "PIDStatus" else "ES256")
-    now = time.time()
-    require(type(claims["iat"]) is int and type(claims["exp"]) is int and type(claims.get("nbf",0)) is int)
-    require(cert.not_valid_before_utc.timestamp() <= claims["iat"] <= now < claims["exp"] and claims.get("nbf",0) <= now)
+    prefix = "status" if role == "PIDStatus" else "issuer"
+    with checking(prefix + "_format"):
+        parts = parse(token, typ)
+    with checking(prefix + "_certificate"):
+        cert, _ = trusted_leaf(parts[0]["x5c"], role)
+    with checking(prefix + "_signature"):
+        claims = signed(parts, cert, parts[0]["alg"] if role == "PIDStatus" else "ES256")
+    with checking(prefix + "_validity"):
+        now = time.time()
+        require(type(claims["iat"]) is int and type(claims["exp"]) is int and type(claims.get("nbf",0)) is int)
+        require(cert.not_valid_before_utc.timestamp() <= claims["iat"] <= now < claims["exp"] and claims.get("nbf",0) <= now)
     return claims
 
 def check_status(status, uri, index):
-    require(status["sub"] == uri and type(index) is int and index >= 0)
-    if "ttl" in status:
-        require(type(status["ttl"]) is int and time.time() < status["iat"] + status["ttl"])
-    listing = status["status_list"]
-    bits = listing["bits"]
-    require(type(bits) is int and bits in (1, 2, 4, 8))
-    decoder = zlib.decompressobj()
-    raw = decoder.decompress(url64(listing["lst"]), MAX_BYTES + 1)
-    require(decoder.eof and not decoder.unused_data and len(raw) <= MAX_BYTES)
-    byte, shift = divmod(index * bits, 8)
-    require(byte < len(raw) and (raw[byte] >> shift) & ((1 << bits) - 1) == 0)
+    with checking("status_subject"):
+        require(status["sub"] == uri)
+    with checking("status_freshness"):
+        if "ttl" in status:
+            require(type(status["ttl"]) is int and time.time() < status["iat"] + status["ttl"])
+    with checking("status_list"):
+        listing = status["status_list"]
+        bits = listing["bits"]
+        require(type(bits) is int and bits in (1, 2, 4, 8))
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(url64(listing["lst"]), MAX_BYTES + 1)
+        require(decoder.eof and not decoder.unused_data and len(raw) <= MAX_BYTES)
+    with checking("status_index"):
+        require(type(index) is int and index >= 0)
+        byte, shift = divmod(index * bits, 8)
+        require(byte < len(raw))
+    with checking("status_not_valid"):
+        require((raw[byte] >> shift) & ((1 << bits) - 1) == 0)
 
 def verify_pid(jwt):
     pid = verified_claims(jwt, "dc+sd-jwt", "PID")
-    require(pid["vct"] == "urn:eudi:pid:de:1" and pid["iss"].rstrip("/") == "https://preprod.pid-provider.bundesdruckerei.de")
-    ref = pid["status"]["status_list"]
-    uri = ref["uri"]
-    require(STATUS_URL.fullmatch(uri))
-    token = download(uri, "application/statuslist+jwt").strip().decode("ascii")
-    check_status(verified_claims(token, "statuslist+jwt", "PIDStatus"), uri, ref["idx"])
+    with checking("issuer_profile"):
+        require(pid["vct"] == "urn:eudi:pid:de:1" and pid["iss"].rstrip("/") == "https://preprod.pid-provider.bundesdruckerei.de")
+    with checking("status_reference"):
+        ref = pid["status"]["status_list"]
+        uri, index = ref["uri"], ref["idx"]
+    with checking("status_origin"):
+        require(STATUS_URL.fullmatch(uri))
+    with checking("status_download"):
+        token = download(uri, "application/statuslist+jwt").strip().decode("ascii")
+    check_status(verified_claims(token, "statuslist+jwt", "PIDStatus"), uri, index)
 
 def evaluate(body, path):
     if path == "/pid":
@@ -215,6 +245,8 @@ async def validate(request: Request):
         require(0 < int(request.headers["content-length"]) <= 131072 and "transfer-encoding" not in request.headers)
         body = json.loads((await request.body()).decode(), object_pairs_hook=unique)
         return await run_in_threadpool(evaluate, body, request.url.path)
+    except CheckError as error:
+        return {"trusted": False, "step": error.step}
     except Exception:
         # Never log JWTs, certificate contents, status URLs, or parser errors.
         return {"trusted": False}
