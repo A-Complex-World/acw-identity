@@ -157,12 +157,52 @@ class TrustTests(unittest.TestCase):
                 with patch.dict(self.files, {signer.url:bad}):
                     self.assertFalse(self.accept(self.issuer_token()))
 
-    def test_status_signature_subject_and_freshness(self):
+    def test_status_signature_subject_and_absolute_expiry(self):
         for bad in (self.status_token(sub=URI+"2"), self.status_token(exp=1),
-                    self.status_token(ttl=1,iat=int(time.time())-10),
+                    self.status_token(ttl=3600,iat=int(time.time())-10,exp=int(time.time())-1),
                     self.status_token().rsplit(b".",1)[0]+b"."+encode(bytes(64)).encode()):
             self.files[URI] = bad
             self.assertFalse(self.accept(self.issuer_token()))
+
+    def test_fresh_retrieval_of_older_signed_list_and_subsequent_revocation(self):
+        # A newly fetched list can have been signed more than one TTL ago.
+        dates = {"iat":int(time.time())-300, "ttl":60}
+        self.files[URI] = self.status_token(**dates)
+        pid = self.issuer_token(include_iat=False, nbf=int(time.time())-600)
+        self.assertTrue(self.accept(pid))
+        self.files[URI] = self.status_token(**dates, status_list={
+            "bits":1, "lst":encode(zlib.compress(b"\x03"))})
+        self.assertFalse(self.accept(pid))
+        self.assertEqual(sum(call.args[0] == URI for call in self.fetch.call_args_list), 2)
+        del self.files[URI]
+        self.assertFalse(self.accept(pid))
+
+    def test_status_ttl_counts_from_fetch_and_excludes_deadline(self):
+        status = {"sub":URI,"ttl":1.5,"status_list":{"bits":1,"lst":encode(zlib.compress(b"\x00"))}}
+        with patch.object(service.time, "monotonic", return_value=101.5):
+            service.check_status(status, URI, 0, fetched_at=100.1)
+            for fetched_at in (100, 99, 102):
+                with self.assertRaises(service.CheckError) as caught:
+                    service.check_status(status, URI, 0, fetched_at=fetched_at)
+                self.assertEqual(caught.exception.step, "status_freshness")
+
+    def test_malformed_status_ttl_rejected(self):
+        for ttl in (True, False, None, "60", 0, -1, float("inf"), float("nan")):
+            with self.subTest(ttl=ttl):
+                self.files[URI] = self.status_token(ttl=ttl)
+                response = self.client.post("/pid",json={"issuer_jwt":self.issuer_token()})
+                self.assertEqual(response.json(), {"trusted":False,"step":"status_freshness"})
+
+    def test_status_download_requests_revalidation(self):
+        with patch.object(service.httpx, "stream") as stream:
+            reply = stream.return_value.__enter__.return_value
+            reply.status_code = 200
+            reply.headers = {}
+            reply.iter_raw.return_value = [b"test"]
+            self.assertEqual(self.original_download(URI, "application/statuslist+jwt"), b"test")
+            options = stream.call_args.kwargs
+            self.assertEqual(options["headers"]["Cache-Control"], "no-cache, no-store")
+            self.assertFalse(options["follow_redirects"])
 
     def test_unavailable_or_non_sandbox_status(self):
         self.assertFalse(self.accept(self.issuer_token(uri="https://example.org/other")))
@@ -199,3 +239,4 @@ class TrustTests(unittest.TestCase):
                 self.original_anchors()
 
     original_anchors = staticmethod(service.anchors)
+    original_download = staticmethod(service.download)

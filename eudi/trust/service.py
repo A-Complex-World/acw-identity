@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import re
 import threading
 import time
@@ -78,7 +79,10 @@ def signed(parts, signer, algorithm="ES256"):
     return json.loads(url64(encoded).decode(), object_pairs_hook=unique)
 
 def download(url, accept="*/*"):
-    with httpx.stream("GET", url, headers={"Accept":accept, "Accept-Encoding":"identity"},
+    headers = {"Accept":accept, "Accept-Encoding":"identity"}
+    if accept == "application/statuslist+jwt":
+        headers["Cache-Control"] = "no-cache, no-store"
+    with httpx.stream("GET", url, headers=headers,
                       timeout=5, follow_redirects=False, trust_env=False) as response:
         require(response.status_code == 200 and response.headers.get("content-encoding","identity") == "identity")
         data = bytearray()
@@ -203,12 +207,16 @@ def verified_claims(token, typ, role):
             require(cert.not_valid_before_utc.timestamp() <= claims["iat"] <= now)
     return claims
 
-def check_status(status, uri, index):
+def check_status(status, uri, index, *, fetched_at):
     with checking("status_subject"):
         require(status["sub"] == uri)
     with checking("status_freshness"):
+        # Token Status List §13.7 measures cache lifetime from retrieval.
+        # The signed exp checked in verified_claims is the absolute deadline.
         if "ttl" in status:
-            require(type(status["ttl"]) is int and time.time() < status["iat"] + status["ttl"])
+            ttl = status["ttl"]
+            require(type(ttl) in (int, float) and 0 < ttl < math.inf)
+            require(0 <= time.monotonic() - fetched_at < ttl)
     with checking("status_list"):
         listing = status["status_list"]
         bits = listing["bits"]
@@ -234,7 +242,9 @@ def verify_pid(jwt):
         require(STATUS_URL.fullmatch(uri))
     with checking("status_download"):
         token = download(uri, "application/statuslist+jwt").strip().decode("ascii")
-    check_status(verified_claims(token, "statuslist+jwt", "PIDStatus"), uri, index)
+        fetched_at = time.monotonic()
+    status = verified_claims(token, "statuslist+jwt", "PIDStatus")
+    check_status(status, uri, index, fetched_at=fetched_at)
 
 def evaluate(body, path):
     if path == "/pid":
