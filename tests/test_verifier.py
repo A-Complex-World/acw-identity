@@ -123,6 +123,20 @@ class VerifierTests(unittest.TestCase):
             with self.assertRaises(VerifierError):
                 Verifier({**env, **update})
 
+    def test_dyou_openid4vp_preserves_browser_binding(self):
+        verifier = Verifier(dict(self.env, EUDI_TRUST_MODE="dyou", EUDI_PROFILE="identity",
+                                 EUDI_ISSUER_CERT_SHA256="", EUDI_VERIFIER_URL="http://verifier:8080"))
+        template = "https://acw.example.org/return#vrf_1234567890123456.hash123.{RESPONSE_CODE}"
+        with patch.object(verifier, "_request", return_value=(200, INIT)) as request:
+            tx = verifier.start(CLAIMS, redirect_uri_template=template)
+        self.assertTrue(tx.wallet_url.startswith("openid4vp://?"))
+        self.assertEqual(parse_qs(urlsplit(tx.wallet_url).query),
+                         {"client_id": [CID], "request_uri": [URI], "request_uri_method": ["post"]})
+        self.assertNotIn("vrf_", tx.wallet_url)
+        body = request.call_args.kwargs["body"]
+        self.assertEqual(body["wallet_response_redirect_uri_template"], template)
+        self.assertEqual(body["response_mode"], "direct_post.jwt")
+
     def test_dyou_status_check_is_mandatory_and_excludes_disclosures(self):
         header = {"alg":"ES256", "typ":"dc+sd-jwt", "x5c":[base64.b64encode(LEAF).decode()]}
         issuer = base64.urlsafe_b64encode(json.dumps(header).encode()).decode().rstrip("=")+".claims.signature"

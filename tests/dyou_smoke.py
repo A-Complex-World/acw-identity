@@ -18,7 +18,7 @@ import zxingcpp
 from eudi.prepare import fingerprint, objects, verify_jar
 
 
-def run(settings, app_port, wallet_port, *, test_response=None, expected="declined"):
+def run(settings, app_port, wallet_port, *, test_response=None, expected="declined", webkit=False):
     origin = settings["ACW_BASE_URL"]
     wallet = settings["EUDI_WALLET_ORIGIN"]
     # Preserve HTTPS browser cookie and origin semantics, but route only to local ports.
@@ -32,6 +32,12 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         if not req.url.startswith(origin+"/"):
             return route.abort()
         headers = {k:v for k,v in req.all_headers().items() if k in ("content-type", "cookie", "origin", "x-workspace-id")}
+        # WebKit intercepts before it attaches cookies. Use this page's
+        # URL-scoped cookie jar for the local proxy in that case.
+        if webkit and "cookie" not in headers:
+            cookies = req.frame.page.context.cookies(req.url)
+            if cookies:
+                headers["cookie"] = "; ".join(c["name"] + "=" + c["value"] for c in cookies)
         headers["host"] = urlsplit(origin).netloc
         reply = local(app_port, req.url[len(origin):], method=req.method, headers=headers, content=req.post_data_buffer)
         route.fulfill(status=reply.status_code, headers=dict(reply.headers), body=reply.content)
@@ -42,8 +48,11 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         assert local(wallet_port, path, method="POST").status_code == 404
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.getenv("ACW_TEST_CHROMIUM"),
-                                     args=["--host-resolver-rules=MAP * ~NOTFOUND"])
+        if webkit:
+            browser = pw.webkit.launch()
+        else:
+            browser = pw.chromium.launch(executable_path=os.getenv("ACW_TEST_CHROMIUM"),
+                                         args=["--host-resolver-rules=MAP * ~NOTFOUND"])
         admin = browser.new_page(viewport={"width":1360,"height":920}, service_workers="block")
         admin.route("**/*", intercept)
         admin.goto(origin)
@@ -57,16 +66,26 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         link = zxingcpp.read_barcode(Image.open(BytesIO(qr.screenshot()))).text
         assert link.startswith(origin+"/verify#") and link == admin.get_by_role("link", name="Open link").get_attribute("href")
         print("Decoded desktop QR and confirmed hosted handoff.")
-        phone = browser.new_page(viewport={"width":390,"height":844}, service_workers="block")
+        phone = browser.new_page(viewport={"width":390,"height":844}, service_workers="block",
+                                 is_mobile=True, has_touch=True)
         phone.route("**/*", intercept)
         phone.goto(link)
         expect(phone.locator("#heading")).to_have_text("Confirm your identity")
         assert phone.url == origin+"/verify"
         expect(phone.locator("#fields")).to_contain_text("Date of birth")
-        phone.get_by_role("button", name="Continue on this phone").click()
+        phone.get_by_role("button", name="Continue on this phone").tap()
         expect(phone.locator("#wallet")).to_be_visible(timeout=12000)
-        deep = urlsplit(phone.locator("#wallet").get_attribute("href"))
-        assert deep.scheme == "eu-eaap"
+        primary = phone.get_by_role("link", name="Open d-you", exact=True)
+        deep = urlsplit(primary.get_attribute("href"))
+        assert deep.scheme == "openid4vp"
+        alternate = phone.locator("#alternate")
+        expect(alternate).to_be_hidden()
+        # An automated browser cannot launch the iPhone app. Observe the tap
+        # without sending the private URL to a desktop protocol handler.
+        primary.evaluate("el => el.addEventListener('click', e => e.preventDefault())")
+        primary.tap()
+        expect(alternate).to_be_visible()
+        assert urlsplit(alternate.get_attribute("href")) == deep._replace(scheme="haip-vp")
         query = parse_qs(deep.query)
         assert query["client_id"] == ["x509_hash:"+settings["ACW_ACCESS_HASH"]]
         uri, = query["request_uri"]
@@ -121,6 +140,7 @@ if __name__ == "__main__":
     parser.add_argument("settings", type=Path)
     parser.add_argument("app_port", type=int)
     parser.add_argument("wallet_port", type=int)
+    parser.add_argument("--webkit", action="store_true", help="Run the same handoff in Playwright WebKit")
     args = parser.parse_args()
     settings = dict(line.split("=",1) for line in args.settings.read_text().splitlines() if "=" in line)
-    run(settings, args.app_port, args.wallet_port)
+    run(settings, args.app_port, args.wallet_port, webkit=args.webkit)

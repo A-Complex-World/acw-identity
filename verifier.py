@@ -259,7 +259,9 @@ class Verifier:
                 or not isinstance(uri, str)
                 or not re.fullmatch(re.escape(self._wallet) + r"/wallet/request\.jwt/[A-Za-z0-9_-]{16,256}", uri)):
             raise VerifierError("Verifier declined or returned an unexpected request")
-        scheme = "eu-eaap" if redirect_uri_template is not None else "openid4vp"
+        # The d-you iOS sandbox registers OpenID4VP and HAIP presentation links.
+        # The callback template still selects the same-device, code-bound flow.
+        scheme = "openid4vp" if self._dyou or redirect_uri_template is None else "eu-eaap"
         link = scheme + "://?" + urlencode({
             "client_id": self._client, "request_uri": uri, "request_uri_method": "post",
         })

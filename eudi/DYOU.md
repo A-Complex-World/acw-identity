@@ -23,7 +23,7 @@ Check that the verifier stays on the private network, including after any automa
 
 - Check `https://kyc-dev.d0mains.xyz/healthz` shows `eudi_sandbox` and `test_only: true`. This checks the app and SQLite. Also confirm the private trust container is healthy and the verifier is running.
 - Sign in and select **New session → Identity → Create session**. Use an opaque test reference. The desktop drawer displays a QR. Keep it private.
-- Scan with the **phone camera**, open in the phone's default browser and tap **Continue on this phone**. If the automatic launch is blocked, tap **Open test wallet**. The QR transfers a short-lived hosted link. The phone starts the wallet transaction, so use the same browser profile on return.
+- Scan with the **phone camera**, open in the phone's default browser and tap **Continue on this phone → Open d-you**. Confirm the prompt only for the d-you sandbox app. If Safari reports an invalid address, dismiss the error and tap **Try the alternate d-you link**. Both links use the same one-time request. If the wallet already opened and fetched it, start a fresh session to retry. Use the same browser profile on return.
 - In the d-you sandbox app check the ACW organisation, purpose, given name, family name and birthdate. Decline the first request. Verify the console shows **Declined**. Then use a fresh session to share the synthetic PID. Expect **Sandbox verified → Go to KYC review**. Claim values are available for five minutes. A successful presentation does not approve the case.
 - If the wallet rejects the request, record only the step, UTC time, wallet version and error category. Never paste the QR, session URL, callback, JWT, PID, credentials or codes into a ticket. Check that the `/wallet/` route preserved its prefix and is reaching port 8081. A working root page on port 8765 does not test this route. Check the browser profile and cookie settings for return errors. Create a fresh session after a failure.
 
@@ -62,4 +62,4 @@ python -m unittest discover -s tests
 python -m tests.dyou_smoke /private/acw-sandbox/sandbox.env 18000 18081
 ```
 
-The offline trust tests generate synthetic issuers and signed status data. A real device and a current test PID are still needed to test d-you.
+To repeat the touch test in WebKit, run `python -m playwright install webkit` and append `--webkit` to the last command. The browser test checks both links and prevents native app launch. The offline trust tests generate synthetic issuers and signed status data. A real device and a current test PID are still needed to test d-you.

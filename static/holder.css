@@ -27,6 +27,7 @@ button:hover{background:#f3f5fa}
 button:disabled{opacity:.6;cursor:progress}
 .primary{color:white;background:var(--brand);box-shadow:0 2px 3px #1e50ce29;margin-bottom:6px}
 .primary:hover{background:#1843cc}
+#alternate{display:block;color:#1944b8;text-align:center;padding:12px 0;font-size:14px;font-weight:600}
 :focus-visible{outline:3px solid #7497ff;outline-offset:3px}
 .expires{text-align:center;border-top:1px solid #e9edf4;margin-top:12px;padding-top:18px;color:#65728c;font-size:12px;font-variant-numeric:tabular-nums}
 footer{justify-content:center;gap:6px;margin-top:22px;color:#566381;font-size:12px;text-align:center}

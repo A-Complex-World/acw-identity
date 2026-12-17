@@ -477,7 +477,7 @@ function detailsBody(s) {
       <h3>Verification link</h3>
       ${s.provider === 'eudi_sandbox' ? `<div class="handoff">
         <img id="phone-qr" width="216" height="216" hidden alt="Scan to open this session on your phone">
-        <p>Scan with your phone camera. In your browser, select <strong>Continue on this phone</strong> to open d-you. Use your sandbox PID only.</p>
+        <p>Scan with your phone camera. Select <strong>Continue on this phone</strong>, then open your test wallet. Use your sandbox PID only.</p>
       </div>` : '<p>Open the simulator to share or decline test data.</p>'}
       <div class="link-buttons">
         <a href="${esc(safeLink)}" target="_blank" rel="noopener noreferrer" class="primary">Open link ${icon('external')}</a>

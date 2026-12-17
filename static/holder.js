@@ -26,7 +26,8 @@ function finish(title,body,ok=false,retry=false){
   if(closed) return;
   closed=true;
   clearInterval(interval); clearInterval(refresh);
-  byId('qr').removeAttribute('src'); byId('wallet').removeAttribute('href');
+  byId('qr').removeAttribute('src');
+  for(const id of ['wallet','alternate']) byId(id).removeAttribute('href');
   byId('fields').replaceChildren();
   set('outcome',title);set('message',body);set('mark',ok?'✓':'–');
   byId('mark').classList.toggle('ok',ok);
@@ -52,10 +53,23 @@ async function choose(action){
   try {
     const data=await post('choose',{ticket:value,action});
     if(result(data)||closed) return;
-    if(action==='wallet' && data.wallet_url?.startsWith('eu-eaap://?')){
+    if(action==='wallet' && /^(openid4vp|eu-eaap):\/\/\?/.test(data.wallet_url)){
       const link=byId('wallet');
       link.href=data.wallet_url;
       link.hidden=false;byId('accept').hidden=true;
+      if(data.wallet_url.startsWith('openid4vp://?')){
+        // Use a real tap after fetch so Safari has an active user gesture.
+        // Both links carry the same one-time request and browser binding.
+        const alternate=byId('alternate');
+        alternate.href='haip-vp:'+data.wallet_url.slice('openid4vp:'.length);
+        link.textContent='Open d-you';
+        set('note','Tap Open d-you and confirm the prompt. After sharing, return to this browser.');
+        link.onclick=()=>{
+          alternate.hidden=false;
+          set('note','If d-you did not open, try the alternate link. Only continue in the d-you sandbox app.');
+        };
+        return;
+      }
       set('note','If the wallet did not open, tap below on a phone with a compatible test wallet. Return in this browser.');
       link.click();
     } else throw new Error('Unable to open the wallet.');
