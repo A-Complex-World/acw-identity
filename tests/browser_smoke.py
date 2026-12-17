@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright, expect
 
 def run(url, password):
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(executable_path=os.getenv("ACW_TEST_CHROMIUM"))
         errors = []
         ctx = browser.new_context(viewport={"width":1360,"height":920})
         ctx.on("weberror", lambda exc: errors.append(str(exc.error)))

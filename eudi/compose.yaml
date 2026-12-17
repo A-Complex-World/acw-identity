@@ -14,6 +14,7 @@ services:
       EUDI_WALLET_ORIGIN: ${EUDI_WALLET_ORIGIN:?Set a separate wallet HTTPS origin}
       EUDI_CLIENT_ID: x509_hash:${ACW_ACCESS_HASH:?Base64url SHA256 of RP certificate DER}
       EUDI_ISSUER_CERT_SHA256: ${EUDI_ISSUER_CERT_SHA256:?Provide a trusted PID leaf certificate pin}
+      EUDI_PROFILE: ${EUDI_PROFILE:-legacy}
       EUDI_INTENDED_USE_ID: acw_test
       EUDI_PID_VCT: urn:eudi:pid:de:1
       ACW_WEBHOOK_URL: ${ACW_WEBHOOK_URL:-}

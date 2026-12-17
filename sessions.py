@@ -14,7 +14,7 @@ from storage import MAX_DAILY, MAX_PENDING, SESSION_TTL, digest, uid
 class Create(Strict):
     reference: str = Field(pattern=r"^[A-Za-z0-9._:-]{1,80}$",
                            description="Opaque reference only. Use synthetic data.")
-    type: Literal["identity","age_over_18"] = "identity"
+    type: Literal["identity","age_over_18","pid_name"] = "identity"
 
 
 def fetch(db, sid, ws):
@@ -41,6 +41,8 @@ def router(store, auth):
     def create(body: Create, ws: str = Depends(auth),
                idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
         """Create a ten-minute hosted session. Supply the returned URL only to the intended tester."""
+        if body.type not in store.checks:
+            raise HTTPException(422, "Check unavailable for this wallet registration.")
         if idempotency_key is not None and not re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}", idempotency_key):
             raise HTTPException(422, "Invalid idempotency key.")
         fingerprint = digest(idempotency_key) if idempotency_key else None

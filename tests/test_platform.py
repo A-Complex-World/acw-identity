@@ -224,6 +224,40 @@ class Sandbox(Base):
         self.assertEqual(self.guest.post("/flow/pickup",json=body).status_code,409)
         self.assertIn("?response_code="+body["code"],self.server.calls[1][1])
 
+    def test_registered_name_only(self):
+        self.env["EUDI_PROFILE"] = "pid_name"
+        self.build()
+        for kind in ("identity", "age_over_18"):
+            r = self.op.post(SESSIONS, headers=WS, json={"type":kind,"reference":"blocked"})
+            self.assertEqual(r.status_code, 422)
+        body = self.launch("pid_name")
+        query = json.loads(self.server.calls[-1][3])["dcql_query"]
+        self.assertEqual([c["path"] for c in query["credentials"][0]["claims"]],
+                         [["given_name"], ["family_name"]])
+        self.server.replies = [(200,_vp()),(200,PID)]
+        self.guest.post("/flow/pickup",json=body).raise_for_status()
+        detail = self.detail()
+        self.assertEqual(set(detail["result"]["claims"]), {"given_name","family_name"})
+        self.assertIsNone(detail["review_decision"])
+
+    def test_registered_identity_only(self):
+        self.env["EUDI_PROFILE"] = "identity"
+        self.build()
+        self.assertEqual(self.op.get("/admin/me").json()["checks"], ["identity"])
+        for kind in ("pid_name", "age_over_18"):
+            r = self.op.post(SESSIONS, headers=WS, json={"type":kind, "reference":"blocked"})
+            self.assertEqual(r.status_code, 422)
+        body = self.launch()
+        query = json.loads(self.server.calls[-1][3])["dcql_query"]
+        self.assertEqual([c["path"] for c in query["credentials"][0]["claims"]],
+                         [["given_name"], ["family_name"], ["birthdate"]])
+        self.server.replies = [(200,_vp()),(200,PID)]
+        self.guest.post("/flow/pickup",json=body).raise_for_status()
+        detail = self.detail()
+        self.assertEqual(detail["result"]["claims"],
+                         {"given_name":"Ada","family_name":"Müller","birth_date":"1994-11-28"})
+        self.assertEqual(detail["review_decision"], "needs_review")
+
     def test_bad_issuer(self):
         body=self.launch()
         self.server.replies=[(200,_vp(b"wrong"))]

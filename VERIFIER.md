@@ -19,6 +19,7 @@ ACW_BASE_URL=https://kyc-dev.d0mains.xyz
 EUDI_VERIFIER_URL=http://verifier:8080
 EUDI_WALLET_ORIGIN=https://wallet-dev.d0mains.xyz
 EUDI_CLIENT_ID=x509_hash:<base64url-sha256-of-ACW-access-certificate>
+EUDI_PROFILE=identity
 EUDI_INTENDED_USE_ID=acw_test
 EUDI_ISSUER_CERT_SHA256=<64-hex-digits-of-PID-signing-leaf>
 ```
@@ -42,6 +43,7 @@ openssl x509 -in pid-issuer-leaf.pem -outform DER | openssl dgst -sha256 -r | cu
 | Check | Requested SD-JWT paths | Result after validation |
 | --- | --- | --- |
 | Identity | `given_name`, `family_name`, `birthdate` | `given_name`, `family_name`, `birth_date` |
+| PID name | `given_name`, `family_name` | `given_name`, `family_name` |
 | Age 18+ | `age_equal_or_over["18"]` only | `age_over_18: true` only when the disclosed value is a JSON boolean true |
 
 The adapter targets compact `dc+sd-jwt` credentials with an ES256 issuer signature and an `x5c` chain. It does not process mdoc, JSON-serialized presentations or other credentials. See the [German PID reference](https://bmi.usercontent.opencode.de/eudi-wallet/developer-guide/resources/pid_reference/).
@@ -57,3 +59,11 @@ The adapter targets compact `dc+sd-jwt` credentials with an ES256 issuer signatu
 Run `python3 -m unittest -v tests.test_verifier` from the repository root. Tests use a local HTTP stub with deliberately synthetic payloads. They exercise wire formats, redirects, callback validation, nonces, issuer restrictions, refusal and field filtering. They do not exercise verifier cryptography.
 
 Before any demonstration with a wallet, confirm the installed verifier matches the [upstream API](https://github.com/eu-digital-identity-wallet/eudi-srv-verifier-endpoint/blob/main/src/main/resources/public/openapi.json). Run a positive synthetic identity check, a true and false age check, cancellation and timeout. Confirm invalid issuer, trust service failure, revoked PID, mismatched response code, replay and a different returning browser cannot result in acceptance. Check that the signed request includes the registered intended use, and ensure the verifier rejects credentials when its trust checks are unavailable. These live tests require a configured backend and sandbox credentials.
+
+## Organisation credential demo
+
+Set `EUDI_PROFILE=pid_name` in the sandbox Compose environment for a registration covering given and family names only. Explicitly send `"type":"pid_name"` to POST /v1/verifications. Omitting type defaults to identity and returns 422 in this mode. The console selects the enabled check automatically. Only given_name and family_name are requested and returned. This flow cannot open a KYC review, invoke screening or establish authority to represent a business.
+
+The simulator offers all three checks. Existing sandbox deployments default to legacy (identity and age checks). Set EUDI_PROFILE to identity or age_over_18 to restrict those deployments to one check. The operator must independently verify the registration scope and purpose. The app does not authenticate or infer permissions from the registration JWT.
+
+Before a phone trial, [check the signed registration](eudi/README.md#check-a-german-sandbox-registration), configure the trusted PID signing leaf and trust validator, and inspect a signed request for exactly the two approved paths. Use a synthetic test PID.

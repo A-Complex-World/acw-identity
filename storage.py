@@ -13,6 +13,7 @@ from pathlib import Path
 from threading import RLock
 
 PROFILES = {
+    "pid_name": ["given_name", "family_name"],
     "identity": ["given_name", "family_name", "birth_date"],
     "age_over_18": ["age_over_18"],
 }
@@ -60,6 +61,12 @@ class Store:
         self.secret = hmac.digest(password.encode(), b"ACW-session-capabilities-v1", "sha256")
         self.base_url = base_url
         self.provider = provider
+        self.checks = ("identity", "age_over_18", "pid_name")
+        if provider == "eudi_sandbox":
+            profile = os.environ.get("EUDI_PROFILE", "legacy")
+            if profile not in ("legacy", "identity", "age_over_18", "pid_name"):
+                raise ValueError("Invalid EUDI_PROFILE")
+            self.checks = ("identity", "age_over_18") if profile == "legacy" else (profile,)
         self.hooks = hooks
         self.lock = RLock()
         # The claims and backend wallet handles don't survive a restart.

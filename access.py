@@ -113,7 +113,7 @@ class Access:
                 rows = db.execute("SELECT * FROM workspaces ORDER BY created,rowid").fetchall()
             return {"workspaces":[workspace_info(r) for r in rows],
                     "base_url":self.store.base_url, "provider":self.store.provider,
-                    "webhooks_enabled":self.store.hooks.enabled}
+                    "checks":self.store.checks, "webhooks_enabled":self.store.hooks.enabled}
 
         def issue(db, ws):
             key = "acw_test_" + secrets.token_urlsafe(32)

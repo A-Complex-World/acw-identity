@@ -15,9 +15,12 @@ class Event(Model):
     status: Status
 
 
-class IdentityClaims(Model):
+class NameClaims(Model):
     given_name: str
     family_name: str
+
+
+class IdentityClaims(NameClaims):
     birth_date: str
 
 
@@ -26,7 +29,7 @@ class AgeClaims(Model):
 
 
 class Evidence(Model):
-    claims: IdentityClaims | AgeClaims | None
+    claims: IdentityClaims | NameClaims | AgeClaims | None
     available_until: str
     source: Literal["simulator","eudi_sandbox"]
     test_only: Literal[True]
@@ -36,7 +39,7 @@ class Session(Model):
     id: str
     reference: str
     provider: Literal["simulator","eudi_sandbox"]
-    type: Literal["identity","age_over_18"]
+    type: Literal["identity","age_over_18","pid_name"]
     status: Status
     created_at: str
     updated_at: str

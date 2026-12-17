@@ -7,6 +7,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
@@ -20,8 +21,88 @@ def signed(key, header, body):
     def b64(data):
         return base64.urlsafe_b64encode(data).rstrip(b"=")
     data = b".".join(b64(json.dumps(obj).encode()) for obj in [header, body])
-    r, s = utils.decode_dss_signature(key.sign(data, ec.ECDSA(hashes.SHA256())))
-    return (data + b"." + b64(r.to_bytes(32) + s.to_bytes(32))).decode()
+    digest = hashes.SHA384() if header.get("alg") == "ES384" else hashes.SHA256()
+    r, s = utils.decode_dss_signature(key.sign(data, ec.ECDSA(digest)))
+    size = digest.digest_size
+    return (data + b"." + b64(r.to_bytes(size) + s.to_bytes(size))).decode()
+
+class HubChecks(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)
+        self.now = datetime.now(timezone.utc)
+        pins = {}
+        self.access, self.key = self.pair("access", "Example GmbH", pins)
+        signer, self.signing_key = self.pair("registration",
+            "Common Codes EUDI Hub Sandbox Registration Certificates EE 02", pins)
+        self.enterContext(patch.dict(prepare.HUB_PINS, pins))
+        self.header = {"alg":"ES384", "typ":"rc-wrp+jwt",
+                       "x5c":[base64.b64encode(signer.public_bytes(serialization.Encoding.DER)).decode()]}
+        self.body = {
+            "sub":"Test-123", "iat":int(time.time()), "exp":int(time.time()) + 600,
+            "registry_uri":"https://eudi-hub.gov.de", "intended_use_id":"test-kyc",
+            "credentials":[{"format":"dc+sd-jwt", "meta":{"vct_values":["urn:eudi:pid:de:1"]},
+                            "claim":[{"path":[k]} for k in ("given_name", "family_name", "birthdate")]}],
+        }
+
+    def pair(self, role, common, pins):
+        def builder(name, key):
+            return (x509.CertificateBuilder().subject_name(name).public_key(key.public_key())
+                    .serial_number(x509.random_serial_number()).not_valid_before(self.now-timedelta(days=1))
+                    .not_valid_after(self.now+timedelta(days=1)))
+        ca_key = ec.generate_private_key(ec.SECP384R1())
+        issuer = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, role + " CA")])
+        ca = (builder(issuer, ca_key).issuer_name(issuer)
+              .add_extension(x509.BasicConstraints(ca=True, path_length=0), True)
+              .sign(ca_key, hashes.SHA384()))
+        pins[role] = ca.fingerprint(hashes.SHA256()).hex()
+        (self.path/(role+".pem")).write_bytes(ca.public_bytes(serialization.Encoding.PEM))
+        key = ec.generate_private_key(ec.SECP256R1() if role == "access" else ec.SECP384R1())
+        subject = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, common),
+                             x509.NameAttribute(prepare.ORG_ID, "Test-123")])
+        usage = x509.KeyUsage(False, True, False, False, False, False, False, False, False)
+        leaf = builder(subject, key).issuer_name(issuer).add_extension(usage, True)
+        if role == "access":
+            policy = x509.CertificatePolicies([x509.PolicyInformation(prepare.LEGAL_RP, None)])
+            leaf = leaf.add_extension(policy, False)
+        return leaf.sign(ca_key, hashes.SHA384()), key
+
+    def verify(self):
+        token = signed(self.signing_key, self.header, self.body)
+        return prepare.verify_hub(self.access, token, self.path)
+
+    def test_sandbox_seal_is_only_for_access(self):
+        self.assertEqual(self.verify(), "identity")
+        path = self.path / "access.der"
+        path.write_bytes(self.access.public_bytes(serialization.Encoding.DER))
+        with self.assertRaisesRegex(ValueError, "digital signatures"):
+            prepare.leaf(path)
+
+    def test_wrong_organisation(self):
+        self.body["sub"] = "Another-RP"
+        with self.assertRaisesRegex(ValueError, "organisation"):
+            self.verify()
+
+    def test_untrusted_registration_ca(self):
+        (self.path/"registration.pem").write_bytes((self.path/"access.pem").read_bytes())
+        with self.assertRaisesRegex(ValueError, "issuing CA"):
+            self.verify()
+
+    def test_wrong_signature(self):
+        self.signing_key = ec.generate_private_key(ec.SECP384R1())
+        with self.assertRaises(InvalidSignature):
+            self.verify()
+
+    def test_extra_claim(self):
+        self.body["credentials"][0]["claim"].append({"path":["address"]})
+        with self.assertRaisesRegex(ValueError, "Unsupported registered"):
+            self.verify()
+
+    def test_expired_registration(self):
+        self.body["exp"] = int(time.time()) - 1
+        with self.assertRaisesRegex(ValueError, "dates"):
+            self.verify()
 
 def issue(common, issuer_key):
     key = ec.generate_private_key(ec.SECP256R1())
@@ -38,7 +119,10 @@ class OfflineChecks(unittest.TestCase):
         ca = ec.generate_private_key(ec.SECP256R1())
         self.access, self.key = issue("RP leaf", ca)
         self.pid, self.pid_key = issue("PID signing leaf", ca)
-        self.reg = signed(ca, {"alg":"ES256"}, {"exp":int(time.time())+600})
+        self.reg = signed(ca, {"alg":"ES256"}, {
+            "exp":int(time.time())+600,
+            "credentials":[{"format":"dc+sd-jwt", "meta":{"vct_values":["urn:eudi:pid:de:1"]},
+                            "claim":[{"path":["age_equal_or_over","18"]}]}]})
         self.wallet = "https://wallet.example.org"
         self.header = {"alg":"ES256", "x5c":[base64.b64encode(
             self.access.public_bytes(serialization.Encoding.DER)).decode()]}
@@ -68,6 +152,7 @@ class OfflineChecks(unittest.TestCase):
             self.assertEqual(envfile.stat().st_mode & 0o777, 0o600)
             settings = dict(line.split("=", 1) for line in envfile.read_text().splitlines())
             self.assertEqual(settings["EUDI_ISSUER_CERT_SHA256"],self.pid.fingerprint(hashes.SHA256()).hex())
+            self.assertEqual(settings["EUDI_PROFILE"], "age_over_18")
             store = pkcs12.load_pkcs12((args.out/"access.p12").read_bytes(),
                                       settings["ACW_P12_PASSWORD"].encode())
             self.assertEqual(store.cert.certificate, self.access)
@@ -78,6 +163,13 @@ class OfflineChecks(unittest.TestCase):
                 prepare.prepare(args, self.access, self.reg)
             with self.assertRaisesRegex(ValueError, "RP leaf"):
                 prepare.prepare(args, self.pid, self.reg)
+
+    def test_wrong_registered_fields(self):
+        self.payload["dcql_query"]["credentials"][0]["claims"] = [
+            {"path":["given_name"]}, {"path":["family_name"]}]
+        with self.assertRaisesRegex(ValueError, "registered fields"):
+            prepare.verify_jar(signed(self.key, self.header, self.payload),
+                               self.access, self.reg, self.wallet)
 
     def test_signed_request(self):
         def verify(key):

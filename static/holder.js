@@ -69,8 +69,8 @@ async function openSession(){
   const sim=info.provider==='simulator',age=info.type==='age_over_18';
   set('mode',sim?'Simulator':'EUDI sandbox');
   if(result(info))return;
-  set('heading',age?'Confirm your age':'Confirm your identity');
-  set('subtitle',sim?'Test what a wallet would share with ACW Identity. The details below are fictional.':
+  set('heading',info.type==='pid_name'?'Confirm your name':age?'Confirm your age':'Confirm your identity');
+  set('subtitle',info.type==='pid_name'?'Share your test name for an organisation credential demo. This does not verify company authority.':sim?'Test what a wallet would share with ACW Identity. The details below are fictional.':
     'ACW Identity is requesting test credentials for '+(age?'an age check.':'a customer onboarding test.'));
   set('scope',sim?'Sample information':'Requested information');
   byId('fields').replaceChildren();

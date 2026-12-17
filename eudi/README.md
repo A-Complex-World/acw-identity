@@ -16,11 +16,11 @@ The [reference verifier](https://github.com/eu-digital-identity-wallet/eudi-srv-
 - Obtain the [access certificate and registration JWT](https://bmi.usercontent.opencode.de/eudi-wallet/developer-guide/rp/guide/presentation/registrar_certificate_usage/) for the approved test purpose, plus the private key used for the access certificate request. Keep the key and PKCS#12 files outside the repository. This example assumes an exportable P-256 test key. Keep non-exportable keys in their original hardware and use a verifier that supports that hardware.
 - Configure a separate, restricted [trust validator](https://github.com/eu-digital-identity-wallet/eudi-srv-trust-validator) compatible with the endpoint's `/trust` protocol. Use the [current German sandbox PID provider list](https://trustlists-sandbox.eudihub.de/) and independently establish trust in its signing certificate. Check signatures, validity, list sequence/freshness, provider service status and revocation. The upstream trust validator documents a **missing signature check for LoTE lists**. If using that implementation, verify every list separately and feed it only authenticated, current material. Fail closed on missing trust. This stack deliberately has no default trust service.
 - Obtain the validated **PID signing leaf** from the scheme or sandbox issuer, including verification against the trusted issuer hierarchy. The adapter additionally pins this leaf. A trust-list signer, provider CA and ACW's own leaf are all different inputs. Check rotation dates and repeat `--issuer-leaf` with the independently approved replacement during rollover.
-- One named use (`acw_test`) is configured. Only exercise claim sets covered by registration. To use a separate age registration, set `EUDI_AGE_INTENDED_USE_ID=acw_age` on identity and configure `VERIFIER_INTENDEDUSES_1_ID=acw_age`, `VERIFIER_INTENDEDUSES_1_DESCRIPTION` and `VERIFIER_INTENDEDUSES_1_REGISTRATIONCERTIFICATE` on the verifier with the additional authorized registration.
+- One named use (`acw_test`) is configured. Only exercise claim sets covered by registration. The helper derives EUDI_PROFILE from the registration's single German SD-JWT PID credential and its exact claim paths. Supported profiles are pid_name, identity and age_over_18. Use separate stacks for separate registrations. The check-jar command rejects requests whose paths differ from the registration.
 
 ## Prepare the private settings
 
-From the repository root, use a separate Python environment. The helper is offline. It checks the key pair, signing-leaf profile and validity, extracts the registration JWS and computes both certificate fingerprints. It assumes trusted inputs and does not authenticate the registration JWT or build certificate paths.
+From the repository root, use a separate Python environment. The helper runs offline. It checks the key pair, signing-leaf profile and validity, extracts the registration JWS and computes both certificate fingerprints.
 
 ```bash
 python3 -m venv .venv-eudi
@@ -30,13 +30,35 @@ cd eudi
 cd ..
 ```
 
+### Check a German sandbox registration
+
+For German Hub `rc-wrp+jwt` registrations, supply the two public issuing CA certificates with `--hub-ca-dir`. Obtain the [access CA](https://eudi-hub.gov.de/trust/sandbox-access-certificates.pem) and [registration CA](https://eudi-hub.gov.de/trust/sandbox-registration-certificates.pem) as single PEM files named `access.pem` and `registration.pem` in `.local/hub-ca/`. Confirm their SHA-256 fingerprints against the WRPAC and WRPRC issuance services in the [sandbox lists](https://trustlists-sandbox.eudihub.de/). The helper pins the two December 2026 CA fingerprints in `HUB_PINS`. Review list authenticity, issuer rotation and the registration signer name before changing these checks.
+
+Run this without a verifier, PID or deployment. Use the exact registration filename. Choose `identity` for KYC with given name, family name and birthdate or `pid_name` for the separate name-only demo.
+
+```bash
+.venv-eudi/bin/python eudi/prepare.py \
+  --access /private/rp/access.cer \
+  --registration "/private/rp/kyc-registration.jwt" \
+  --hub-ca-dir .local/hub-ca check-registration \
+  --expect-profile identity --key /private/rp/access.key
+```
+
+This checks both direct CA signatures, the ES384 registration signature, dates, organisation ID and exact PID fields. The optional key check compares public keys. The [legal-person access certificate policy](https://www.etsi.org/deliver/etsi_ts/119400_119499/11941108/01.01.01_60/ts_11941108v010101p.pdf) supports electronic seals. The Hub check accepts content commitment on these pinned issuers' signing certificates. The PID signing leaf still requires digital signature when a key usage extension is present.
+
+Check revocation separately using current signed CRLs and the registration status list. The offline check cannot establish current revocation status, PID trust or wallet compatibility. For legacy inputs without Hub verification, authenticate the registration independently.
+
+### Build verifier settings
+
 Replace the example paths and HTTPS origins before running the next command. Use the actual compatible trust service URL. The output must be a new directory outside the repository. The command accepts PEM or DER leaf certificates, a PEM private key, and either the single compact JWS or a JSON document with one top-level JWS string.
 
 ```bash
 .venv-eudi/bin/python eudi/prepare.py \
   --access /private/rp/access.crt \
-  --registration /private/rp/registration-certificate.json \
+  --registration "/private/rp/kyc-registration.jwt" \
+  --hub-ca-dir .local/hub-ca \
   --wallet https://wallet-dev.d0mains.xyz prepare \
+  --expect-profile identity \
   --issuer-leaf /private/pid/approved-issuer-leaf.crt \
   --key /private/rp/access.key \
   --trust https://trust.example.org/trust \
@@ -68,7 +90,8 @@ Disable access, request-body, query, header and redirect logging at the outer pr
 ```bash
 .venv-eudi/bin/python eudi/prepare.py \
   --access /private/rp/access.crt \
-  --registration /private/rp/registration-certificate.json \
+  --registration "/private/rp/kyc-registration.jwt" \
+  --hub-ca-dir .local/hub-ca \
   --wallet https://wallet-dev.d0mains.xyz check-jar /private/rp/test-request.jwt
 ```
 

@@ -98,7 +98,7 @@ const statuses = {
 const decisions = {needs_review:'Needs review', approved:'Test approved', rejected:'Test rejected'};
 const isSimulator = () => me.provider === 'simulator';
 const providerLabel = name => name === 'simulator' ? 'Simulator' : 'EUDI sandbox';
-const sessionType = name => name === 'identity' ? 'Identity' : 'Age 18+';
+const sessionType = name => ({identity:'Identity', age_over_18:'Age 18+', pid_name:'PID name'})[name];
 const date = value => new Date(value).toLocaleString(undefined, {
   day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
 });
@@ -257,7 +257,7 @@ function renderSessions() {
   const create = button('new-session','plus','New session');
   const subtitle = isSimulator()
     ? 'Simulate identity and age checks with synthetic data.'
-    : 'Test identity and age checks with sandbox wallet credentials.';
+    : 'Test registered checks with sandbox wallet credentials.';
   if (!sessions.items.length) {
     main.innerHTML = heading('Sessions', subtitle) + `
       <div id="list-error" class="error" role="status"></div>
@@ -354,7 +354,7 @@ function renderDocs() {
   const create = `curl -X POST '${base}/v1/verifications' \\
   -H "Authorization: Bearer $ACW_API_KEY" \\
   -H 'Content-Type: application/json' \\
-  -d '{"reference":"test_123","type":"identity"}'`;
+  -d '{"reference":"test_123","type":"${me.checks[0]}"}'`;
   const get = `curl "${base}/v1/verifications/$SESSION_ID" \\
   -H "Authorization: Bearer $ACW_API_KEY"`;
   const callback = me.webhooks_enabled && workspace.id === 'ws_default';
@@ -364,7 +364,7 @@ function renderDocs() {
       ${note(`${isSimulator() ? 'Simulator results are synthetic.' : 'Use only EUDI sandbox credentials.'} A completed session is never a production KYC decision.`)}
       <h2>1. Create a session</h2>
       <p>Store the <a href="#keys">workspace key</a> in your server environment as <code>ACW_API_KEY</code>.
-        Use an opaque test reference. Choose <code>identity</code> or <code>age_over_18</code>.</p>
+        Use an opaque test reference. Available types include <code>${esc(me.checks.join(", "))}</code>.</p>
       ${example('Create session', create, 'create-code')}
       <p>For retries, send the same unique <code>Idempotency-Key</code> header with the same request body.</p>
       <h2>2. Open the link</h2>
@@ -417,9 +417,14 @@ function newSession() {
     <fieldset><legend>Verification type</legend>
       <label class="choice"><input type="radio" name="type" value="identity" checked>${icon('id')}<span>Identity<small>Given name, family name and date of birth</small></span></label>
       <label class="choice"><input type="radio" name="type" value="age_over_18">${icon('shield')}<span>Age 18+<small>Request proof of age only</small></span></label>
+      <label class="choice"><input type="radio" name="type" value="pid_name">${icon('id')}<span>PID name<small>Organisation credential demo · given and family names only</small></span></label>
     </fieldset>
     ${note(`${providerLabel(me.provider)} · Use synthetic data only.`)}
     ${actions('Create session')}</form>`);
+  for (const input of document.querySelectorAll('#new-session input[name="type"]')) {
+    if (!me.checks.includes(input.value)) input.closest('label').remove();
+  }
+  $('#new-session input[name="type"]').checked = true;
   $('#reference').select();
 }
 function newWorkspace() {
