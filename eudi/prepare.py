@@ -192,7 +192,11 @@ def verify_jar(compact, access, registration_jws, wallet):
     check(any(info.get("format") == "registration_cert" and info.get("data") == registration_jws
               for info in payload.get("verifier_info", []) if isinstance(info, dict)),
           "Expected registration_cert with the approved registration JWT.")
-    check(payload.get("iat", float("inf")) <= time.time() + 5 and payload.get("exp", 0) > time.time(),
+    # v0.12.0 enforces the transaction lifetime server-side and omits JAR exp.
+    now = time.time()
+    issued = payload.get("iat")
+    check(type(issued) is int and now - 600 < issued <= now + 5
+          and ("exp" not in payload or (type(payload["exp"]) is int and payload["exp"] > max(now, issued))),
           "Missing or invalid request issuance or expiry.")
     check(payload.get("nonce") and payload.get("client_metadata", {}).get("jwks", {}).get("keys"),
           "Expected nonce and response encryption key.")
@@ -214,9 +218,17 @@ def matching_key(path, access):
     return key
 
 def prepare(args, access, jws):
-    check(re.fullmatch(ORIGIN, args.app) and args.app != args.wallet, "Use separate HTTPS origins.")
-    check(re.fullmatch(ORIGIN + "/trust", args.trust), "Provide an HTTPS trust service ending in /trust.")
-    pins = [leaf(path).fingerprint(hashes.SHA256()).hex() for path in args.issuer_leaf]
+    bundled = getattr(args, "dyou", False)
+    check(re.fullmatch(ORIGIN, args.app), "Use an HTTPS app origin.")
+    if bundled:
+        check(args.hub_ca_dir and args.wallet != args.app and not args.trust and not args.issuer_leaf,
+              "Use separate origins and pinned Hub CAs for the bundled d-you stack.")
+        check(registered_profile(jws) == "identity", "Expected an identity registration.")
+    else:
+        check(args.app != args.wallet, "Use separate HTTPS origins.")
+        check(args.issuer_leaf and re.fullmatch(ORIGIN + "/trust", args.trust or ""),
+              "Provide a PID leaf and an HTTPS trust service ending in /trust.")
+    pins = [leaf(path).fingerprint(hashes.SHA256()).hex() for path in args.issuer_leaf or []]
     check(access.fingerprint(hashes.SHA256()).hex() not in pins, "Do not use the RP leaf as a PID pin.")
     key = matching_key(args.key, access)
     password = secrets.token_hex(32)
@@ -233,14 +245,14 @@ def prepare(args, access, jws):
         "ACW_ADMIN_PASSWORD": secrets.token_hex(32),
         "ACW_ACCESS_HASH": fingerprint(access),
         "EUDI_ISSUER_CERT_SHA256": ",".join(pins),
-        "ACW_TRUST_URL": args.trust,
+        "ACW_TRUST_URL": "http://trust:8080/trust" if bundled else args.trust,
         "ACW_P12_FILE": "'" + str(target / "access.p12") + "'",
         "ACW_P12_PASSWORD": password,
         "ACW_REGISTRATION_JWS": jws,
     }
     old_mask = os.umask(0o077)
     try:
-        target.mkdir(mode=0o700, exist_ok=False)
+        target.mkdir(mode=0o700, parents=True, exist_ok=False)
         (target / "access.p12").write_bytes(keystore)
         (target / "sandbox.env").write_text("".join(f"{key}={value}\n" for key,value in settings.items()))
     finally:
@@ -259,9 +271,10 @@ def main():
     audit.add_argument("--key", type=Path, help="Also confirm the local RP private key matches")
     build = command.add_parser("prepare")
     build.add_argument("--expect-profile", choices=PROFILES, help="Reject an unintended registration")
-    build.add_argument("--issuer-leaf", type=Path, required=True, action="append")
+    build.add_argument("--dyou", action="store_true", help="Use the dedicated German sandbox Compose stack")
+    build.add_argument("--issuer-leaf", type=Path, action="append")
     build.add_argument("--key", type=Path, required=True, help="RP private key in PEM")
-    build.add_argument("--trust", required=True, help="Operator-managed trust-validator endpoint")
+    build.add_argument("--trust", help="Operator-managed trust-validator endpoint")
     build.add_argument("--app", required=True, help="Public HTTPS app origin")
     build.add_argument("--out", type=Path, required=True, help="New directory outside the project")
     inspect = command.add_parser("check-jar")

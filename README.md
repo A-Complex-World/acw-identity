@@ -1,5 +1,7 @@
 # ACW Identity
 
+For the German identity demo, use the [d-you Docker Compose guide](eudi/DYOU.md). It includes a private PID trust service and the wallet route for an existing sandbox host. The external-validator stack remains available separately.
+
 ACW Identity is a development application for testing customer onboarding with a wallet. A developer creates a session, a tester chooses what to share, and an operator reviews the result. The application distinguishes a simulated outcome, a sandbox credential check and a human review decision.
 
 **Use only synthetic test data.** There is no production provider. This code cannot authorize live customer onboarding.
@@ -45,7 +47,7 @@ python3 examples/onboarding.py
 
 | Request | Behavior |
 | --- | --- |
-| `POST /v1/verifications` | Send `{"reference":"demo_001","type":"identity"}` or use `age_over_18`. Optional `Idempotency-Key` keeps retries from creating duplicate sessions. |
+| `POST /v1/verifications` | Send `{"reference":"demo_001","type":"identity"}` or use `age_over_18` or `pid_name` when enabled. Optional `Idempotency-Key` keeps retries from creating duplicate sessions. |
 | `GET /v1/verifications/{id}` | Poll every few seconds until the status changes from `pending`. For successful tests only, read `result.claims` while available. |
 | `GET /v1/verifications?limit=200&offset=0` | Page through the workspace, newest first. List results omit all claim values. |
 | `POST /v1/verifications/{id}/cancel` | Send `{}` to cancel an open session. |
@@ -61,7 +63,7 @@ Every result is explicitly `test_only`. Terminal verification states are `simula
 - SQLite keeps session metadata, reviews and opaque references for seven days. It also stores workspace names, hashed API keys and queued webhook metadata. A reference may be reused. An idempotency key is scoped to its workspace during retention. A different payload with the same key returns HTTP 409.
 - Claim values are available in process memory for at most five minutes through the API. A restart loses them and cancels open wallet transactions. Operator sessions expire after eight hours or on restart. The external verifier, client, backups, logs and screening service have independent data lifetimes. Confirm their configurations separately.
 - The demo permits 100 concurrent open sessions and 5,000 new checks per workspace per rolling day. The console shows the latest 200. One worker and one writable local volume are required. The health endpoint tests the app and SQLite only.
-- The sandbox adapter implements the German PID SD-JWT profile and same-device callback. A desktop QR passes the hosted page to the phone. The wallet flow begins on the phone and must return to the original browser. The verifier performs signature, trust, status and holder-binding validation. ACW restricts the issuer leaf and requested fields. Live interoperability still needs a registered test wallet, actual certificates, verifier and trusted validator.
+- The sandbox adapter implements the German PID SD-JWT profile and same-device callback. A desktop QR passes the hosted page to the phone. The wallet flow begins on the phone and must return to the original browser. The verifier checks signatures and holder binding. The dedicated d-you stack also verifies issuer trust and signed status data through its private validator. ACW enforces the selected trust profile and requested fields. Live interoperability still needs a registered test wallet, actual certificates, verifier and trusted validator.
 - This build has no production trust configuration, document/video fallback, ongoing monitoring, KYB registry integration, billing, SSO or individual reviewer accounts. Before use with real people, get independent security and privacy reviews, define the regulated party's legal basis and evidence policy, and validate the approved identification and compliance process. Keep test results isolated from production decisions.
 
 ## Run the checks
@@ -73,7 +75,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt -r eudi/requirements.txt
 python -m unittest discover -s tests -v
-(cd eudi && python -m unittest -v test_prepare.py)
+(cd eudi && python -m unittest -v)
 ```
 
 An optional browser journey starts its own disposable simulator and exercises the console, mobile holder view and review. Use an environment with access to the matching browser binary.

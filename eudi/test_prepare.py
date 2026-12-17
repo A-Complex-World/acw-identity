@@ -181,6 +181,18 @@ class OfflineChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"response URI"):
             verify(self.key)
 
+    def test_pinned_verifier_omits_exp_but_request_must_be_fresh(self):
+        del self.payload["exp"]
+        def verify():
+            prepare.verify_jar(signed(self.key, self.header, self.payload), self.access, self.reg, self.wallet)
+        verify()
+        self.payload["iat"] -= 601
+        with self.assertRaisesRegex(ValueError,"expiry"):
+            verify()
+        self.payload.update(iat=int(time.time()), exp=int(time.time())-1)
+        with self.assertRaisesRegex(ValueError,"expiry"):
+            verify()
+
     def test_rejects_extra_leaf(self):
         self.header["x5c"] *= 2
         with self.assertRaisesRegex(ValueError, "x5c"):

@@ -1,0 +1,38 @@
+# Dedicated German PID test stack. Route only the identity and wallet services.
+services:
+  identity:
+    extends: {file: compose.yaml, service: identity}
+    environment:
+      EUDI_TRUST_MODE: dyou
+      EUDI_PROFILE: identity
+    networks: [acw, outgoing]
+  verifier:
+    extends: {file: compose.yaml, service: verifier}
+    platform: linux/amd64
+    environment:
+      VERIFIER_TRUSTVALIDATOR_SERVICEURL: http://trust:8080/trust
+      # In v0.12.0 the built-in status client does not verify the JWT signature.
+      # Keep the verifier offline. ACW requires a separate signed status check.
+      VERIFIER_VALIDATION_STATUSCHECK_ENABLED: "false"
+      VERIFIER_CLIENTMETADATA_VPFORMATS_MSOMDOC_ENABLED: "false"
+    depends_on:
+      trust: {condition: service_healthy}
+  wallet:
+    extends: {file: compose.yaml, service: wallet}
+    networks: [acw, edge]
+  trust:
+    build: ./trust
+    labels:
+      traefik.enable: "false"
+    networks: [acw, outgoing]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    logging: {driver: "none"}
+volumes:
+  identity-data:
+networks:
+  acw: {internal: true}
+  outgoing: {}
+  edge: {}

@@ -1,0 +1,126 @@
+"""Loopback-only exercise for an isolated d-you Compose stack, using a synthetic refusal."""
+import argparse
+import base64
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import secrets
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+from cryptography import x509
+from jwcrypto import jwe, jwk
+from PIL import Image
+from playwright.sync_api import sync_playwright, expect
+import zxingcpp
+
+from eudi.prepare import fingerprint, objects, verify_jar
+
+
+def run(settings, app_port, wallet_port, *, test_response=None, expected="declined"):
+    origin = settings["ACW_BASE_URL"]
+    wallet = settings["EUDI_WALLET_ORIGIN"]
+    # Preserve HTTPS browser cookie and origin semantics, but route only to local ports.
+    def local(port, path, **kwargs):
+        assert path.startswith("/") and not path.startswith("//")
+        return httpx.request(url=f"http://127.0.0.1:{port}"+path, trust_env=False,
+                             follow_redirects=False, timeout=20, **kwargs)
+
+    def intercept(route):
+        req = route.request
+        if not req.url.startswith(origin+"/"):
+            return route.abort()
+        headers = {k:v for k,v in req.all_headers().items() if k in ("content-type", "cookie", "origin", "x-workspace-id")}
+        headers["host"] = urlsplit(origin).netloc
+        reply = local(app_port, req.url[len(origin):], method=req.method, headers=headers, content=req.post_data_buffer)
+        route.fulfill(status=reply.status_code, headers=dict(reply.headers), body=reply.content)
+
+    health = local(app_port, "/healthz", method="GET").json()
+    assert health == {"ok":True,"test_only":True,"provider":"eudi_sandbox"}
+    for path in ("/ui/presentations", "/utilities/validations/sdJwtVc", "/trust", "/wallet/public-keys.json"):
+        assert local(wallet_port, path, method="POST").status_code == 404
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("ACW_TEST_CHROMIUM"),
+                                     args=["--host-resolver-rules=MAP * ~NOTFOUND"])
+        admin = browser.new_page(viewport={"width":1360,"height":920}, service_workers="block")
+        admin.route("**/*", intercept)
+        admin.goto(origin)
+        admin.locator("#password").fill(settings["ACW_ADMIN_PASSWORD"])
+        admin.get_by_role("button", name="Sign in").click()
+        admin.get_by_role("button", name="New session").click()
+        expect(admin.locator('#new-session input[name="type"]')).to_have_count(1)
+        admin.get_by_role("button", name="Create session").click()
+        qr = admin.locator("#phone-qr")
+        expect(qr).to_be_visible()
+        link = zxingcpp.read_barcode(Image.open(BytesIO(qr.screenshot()))).text
+        assert link.startswith(origin+"/verify#") and link == admin.get_by_role("link", name="Open link").get_attribute("href")
+        print("Decoded desktop QR and confirmed hosted handoff.")
+        phone = browser.new_page(viewport={"width":390,"height":844}, service_workers="block")
+        phone.route("**/*", intercept)
+        phone.goto(link)
+        expect(phone.locator("#heading")).to_have_text("Confirm your identity")
+        assert phone.url == origin+"/verify"
+        expect(phone.locator("#fields")).to_contain_text("Date of birth")
+        phone.get_by_role("button", name="Continue on this phone").click()
+        expect(phone.locator("#wallet")).to_be_visible(timeout=12000)
+        deep = urlsplit(phone.locator("#wallet").get_attribute("href"))
+        assert deep.scheme == "eu-eaap"
+        query = parse_qs(deep.query)
+        assert query["client_id"] == ["x509_hash:"+settings["ACW_ACCESS_HASH"]]
+        uri, = query["request_uri"]
+        assert uri.startswith(wallet+"/wallet/request.jwt/") and query["request_uri_method"] == ["post"]
+        path = urlsplit(uri).path
+        nonce = secrets.token_urlsafe(24)
+        request = dict(method="POST", data={"wallet_nonce":nonce}, headers={"Accept":"application/oauth-authz-req+jwt"})
+        reply = local(wallet_port, path, **request)
+        assert reply.status_code == 200, reply.status_code
+        jar = reply.text
+        head, body = objects(jar)
+        access = x509.load_der_x509_certificate(base64.b64decode(head["x5c"][0]))
+        assert fingerprint(access) == settings["ACW_ACCESS_HASH"]
+        verify_jar(jar, access, settings["ACW_REGISTRATION_JWS"], wallet)
+        assert body["wallet_nonce"] == nonce
+        assert local(wallet_port, path, **request).status_code in (400,404)
+        print("ACW request signature, registration, wallet nonce and one-time retrieval passed.")
+        public, = body["client_metadata"]["jwks"]["keys"]
+        protected = {"alg":"ECDH-ES","enc":"A128GCM","kid":public["kid"]}
+        payload = test_response(body) if test_response else {"error":"access_denied"}
+        response = jwe.JWE(json.dumps({"state":body["state"], **payload}).encode(),
+                           protected=json.dumps(protected))
+        response.add_recipient(jwk.JWK(**public))
+        reply = local(wallet_port, urlsplit(body["response_uri"]).path, method="POST",
+                      data={"response":response.serialize(compact=True)})
+        if expected == "untrusted":
+            assert reply.status_code == 400, reply.status_code
+            print("Isolated test issuer rejected by sandbox trust policy.")
+            browser.close()
+            return
+        assert reply.status_code == 200, reply.status_code
+        redirect = reply.json()["redirect_uri"]
+        assert redirect.startswith(origin+"/return#")
+        phone.goto(redirect)
+        outcome, label = {"declined":("Request declined","Declined"),
+                          "verified":("Wallet test complete","Sandbox verified"),
+                          "failed":("Check unsuccessful","Failed")}[expected]
+        expect(phone.locator("#outcome")).to_have_text(outcome,timeout=30000)
+        expect(admin.locator("#detail .badge")).to_have_text(label,timeout=12000)
+        if expected == "verified":
+            expect(admin.locator("#claims-data")).to_contain_text("Mustermann")
+            expect(admin.locator("#review-panel")).to_contain_text("Needs review")
+        else:
+            expect(admin.locator("#claims-data")).to_have_count(0)
+        expect(qr).to_have_count(0)
+        print(f"Encrypted response ({expected}), same-browser callback and console refresh passed.")
+        browser.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("settings", type=Path)
+    parser.add_argument("app_port", type=int)
+    parser.add_argument("wallet_port", type=int)
+    args = parser.parse_args()
+    settings = dict(line.split("=",1) for line in args.settings.read_text().splitlines() if "=" in line)
+    run(settings, args.app_port, args.wallet_port)

@@ -1,8 +1,10 @@
 # Connecting the German EUDI sandbox
 
+For the German identity demo, use the [d-you Docker Compose guide](eudi/DYOU.md). It includes a private PID trust service and the wallet route for an existing sandbox host. The external-validator stack remains available separately.
+
 The default simulator works without EUDI registration. The second provider connects to a separately operated [EU reference verifier endpoint](https://github.com/eu-digital-identity-wallet/eudi-srv-verifier-endpoint) for **synthetic test PIDs**. The EU reference implementation is developmental software. Neither this integration nor its tests establish production compliance, wallet certification, or suitability for regulated identification.
 
-## Before enabling the provider
+## Before enabling the external-validator provider
 
 1. Register the exact intended use and requested attributes in the [German sandbox](https://bmi.usercontent.opencode.de/eudi-wallet/developer-guide/rp/onboarding/rp_highlevel_onboarding/). Obtain the access certificate and corresponding private key, the registration certificate for the intended use, and a test wallet with a test PID. The [certificate guide](https://bmi.usercontent.opencode.de/eudi-wallet/developer-guide/rp/guide/presentation/registrar_certificate_usage/) explains their different roles. ELSTER credentials have no place in this application.
 2. Follow [the optional verifier setup](eudi/README.md) to run a private verifier. Configure ES256 request signing, the access certificate chain, registration certificate, HTTPS wallet origin, issuer classification, status checks and a trust validator using the German sandbox trust material. **The upstream verifier can trust all issuers by default.** Do not use that default. Keep the keystore and passphrases outside the image and the ACW app. Expose only the verifier paths needed by wallets under `/wallet/`. Keep its `/ui/`, `/utilities/`, diagnostics and logs private.

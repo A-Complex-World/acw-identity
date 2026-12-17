@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from verifier import Outcome, Verifier, VerifierError
+from verifier import Outcome, Verifier, VerifierError, _check_issuer
 
 CID = "x509_hash:" + "C" * 43
 TX = "transaction" + "A" * 32
@@ -112,6 +112,32 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(data["intended_use_id"], "age-2")
         self.assertEqual(data["dcql_query"]["credentials"][0]["claims"],
                          [{"path": ["age_equal_or_over", "18"]}])
+
+    def test_dyou_requires_dedicated_stack(self):
+        env = dict(self.env, EUDI_TRUST_MODE="dyou", EUDI_PROFILE="identity",
+                   EUDI_ISSUER_CERT_SHA256="", EUDI_VERIFIER_URL="http://verifier:8080")
+        Verifier(env)
+        for update in ({"EUDI_PROFILE":"pid_name"}, {"EUDI_TRUST_MODE":"leaf"},
+                       {"EUDI_TRUST_MODE":"unknown"}, {"EUDI_PID_VCT":"wrong"},
+                       {"EUDI_ISSUER_CERT_SHA256":"a"*64}, {"EUDI_VERIFIER_URL":"http://other:8080"}):
+            with self.assertRaises(VerifierError):
+                Verifier({**env, **update})
+
+    def test_dyou_status_check_is_mandatory_and_excludes_disclosures(self):
+        header = {"alg":"ES256", "typ":"dc+sd-jwt", "x5c":[base64.b64encode(LEAF).decode()]}
+        issuer = base64.urlsafe_b64encode(json.dumps(header).encode()).decode().rstrip("=")+".claims.signature"
+        token = issuer + "~private-disclosure~kb.present.signature"
+        with patch("verifier.http.client.HTTPConnection") as factory:
+            conn = factory.return_value
+            reply = conn.getresponse.return_value.__enter__.return_value
+            reply.status = 200
+            reply.headers.get_content_type.return_value = "application/json"
+            for trusted in (True, False, "true", 1, None):
+                reply.read.return_value = json.dumps({"trusted":trusted}).encode()
+                self.assertEqual(_check_issuer(token, set(), dyou=True), trusted is True)
+                self.assertEqual(json.loads(conn.request.call_args.args[2]), {"issuer_jwt":issuer})
+            conn.request.side_effect = TimeoutError()
+            self.assertFalse(_check_issuer(token, set(), dyou=True))
 
     def test_revalidate_and_minimize(self):
         self.stub.replies = [(200, _vp()), (200, PID)]

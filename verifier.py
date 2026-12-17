@@ -86,7 +86,7 @@ def _check_claims(claims):
         raise VerifierError("Unsupported PID query")
 
 
-def _check_issuer(compact: str, pins: set[str]) -> bool:
+def _check_issuer(compact: str, pins: set[str], *, dyou=False) -> bool:
     # Additional narrowing of the backend's trusted issuers, never a substitute
     # for verifying the SD-JWT. Only the exact signing leaf may match the pin.
     if not isinstance(compact, str) or not compact.isascii():
@@ -105,8 +105,22 @@ def _check_issuer(compact: str, pins: set[str]) -> bool:
                 or any(k in header for k in ("jwk", "jku", "x5u"))):
             return False
         leaf = base64.b64decode(chain[0], validate=True)
+        if dyou:
+            if len(chain) != 1 or header.get("typ") != "dc+sd-jwt":
+                return False
+            # The isolated validator rechecks the signed issuer JWT and signed
+            # status list. Never forward the disclosures or holder binding.
+            connection = http.client.HTTPConnection("trust", 8080, timeout=20)
+            try:
+                connection.request("POST", "/pid", json.dumps({"issuer_jwt": issuer}),
+                                   {"Content-Type":"application/json"})
+                with connection.getresponse() as reply:
+                    return (reply.status == 200 and reply.headers.get_content_type() == "application/json"
+                            and _object(reply.read(1024)).get("trusted") is True)
+            finally:
+                connection.close()
         return hashlib.sha256(leaf).hexdigest() in pins
-    except (ValueError, RecursionError):
+    except (ValueError, RecursionError, OSError, http.client.HTTPException):
         return False
 
 
@@ -157,13 +171,22 @@ class Verifier:
         self._use = env.get("EUDI_INTENDED_USE_ID", "")
         self._age_use = env.get("EUDI_AGE_INTENDED_USE_ID") or self._use
         self._vct = env.get("EUDI_PID_VCT") or "urn:eudi:pid:de:1"
-        self._pins = {x.strip().lower() for x in env.get("EUDI_ISSUER_CERT_SHA256", "").split(",")}
+        mode = env.get("EUDI_TRUST_MODE", "leaf")
+        if mode not in ("leaf", "dyou"):
+            raise VerifierError("Invalid EUDI_TRUST_MODE")
+        self._dyou = mode == "dyou"
+        pins = env.get("EUDI_ISSUER_CERT_SHA256", "")
+        self._pins = {x.strip().lower() for x in pins.split(",")} if pins else set()
         self._token = env.get("EUDI_VERIFIER_TOKEN", "")
         if not re.fullmatch(r"x509_hash:[A-Za-z0-9_-]{43}", self._client):
             raise VerifierError("Invalid EUDI_CLIENT_ID")
         if not all(re.fullmatch(r"[A-Za-z0-9:_.-]{1,160}", x) for x in (self._use, self._age_use, self._vct)):
             raise VerifierError("Missing or invalid intended use or PID type")
-        if not all(re.fullmatch(r"[0-9a-f]{64}", x) for x in self._pins):
+        if self._dyou:
+            if (self._pins or self._vct != "urn:eudi:pid:de:1" or env.get("EUDI_PROFILE") != "identity"
+                    or self._backend.geturl() != "http://verifier:8080"):
+                raise VerifierError("Use the dedicated d-you sandbox stack with the identity profile")
+        elif not self._pins or not all(re.fullmatch(r"[0-9a-f]{64}", x) for x in self._pins):
             raise VerifierError("Missing or invalid issuer signing certificate pin")
         if self._token and not re.fullmatch(r"[A-Za-z0-9_~./+=-]{1,4096}", self._token):
             raise VerifierError("Invalid verifier token")
@@ -267,7 +290,7 @@ class Verifier:
         if not isinstance(tokens, dict) or set(tokens) != {"pid"}:
             return Outcome("failed")
         items = tokens["pid"]
-        if not isinstance(items, list) or len(items) != 1 or not _check_issuer(items[0], self._pins):
+        if not isinstance(items, list) or len(items) != 1 or not _check_issuer(items[0], self._pins, dyou=self._dyou):
             return Outcome("failed")
         # Use the validation endpoint (not the process-only utility) with the
         # original server nonce. Audience defaults to this backend's client_id.

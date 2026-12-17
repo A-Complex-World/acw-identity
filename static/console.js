@@ -475,7 +475,10 @@ function detailsBody(s) {
   return `<div class="detail-title"><h3>${esc(s.reference)}</h3>${badge(s.status)}</div>
     ${pending && safeLink ? `<section class="verification-link">
       <h3>Verification link</h3>
-      <p>${s.provider === 'simulator' ? 'Open the simulator to share or decline test data.' : 'Open the link to continue with your test wallet.'}</p>
+      ${s.provider === 'eudi_sandbox' ? `<div class="handoff">
+        <img id="phone-qr" width="216" height="216" hidden alt="Scan to open this session on your phone">
+        <p>Scan with your phone camera. In your browser, select <strong>Continue on this phone</strong> to open d-you. Use your sandbox PID only.</p>
+      </div>` : '<p>Open the simulator to share or decline test data.</p>'}
       <div class="link-buttons">
         <a href="${esc(safeLink)}" target="_blank" rel="noopener noreferrer" class="primary">Open link ${icon('external')}</a>
         <button class="secondary" data-action="copy-link">${icon('copy')} Copy link</button>
@@ -513,6 +516,18 @@ async function loadDetail(id, first = true) {
     if (JSON.stringify(updated) !== JSON.stringify(detail)) {
       $('#detail').innerHTML = detailsBody(updated);
       detail = updated;
+      const qr = $('#phone-qr');
+      if (qr) {
+        const ticket = new URL(updated.verification_url, location.origin).hash.slice(1);
+        request('/flow/qr', {body: {ticket}}).then(data => {
+          if (qr.isConnected && data.qr?.startsWith('data:image/svg+xml;base64,')) {
+            qr.src = data.qr;
+            qr.hidden = false;
+          }
+        }).catch(() => {
+          if (qr.isConnected) qr.nextElementSibling.textContent = 'QR unavailable. Open the link on your phone instead.';
+        });
+      }
       if ($('#review-panel') && window.mountAcwReview) {
         window.mountAcwReview($('#review-panel'), updated, workspace.id);
       }

@@ -1,0 +1,65 @@
+# ACW Identity with the d-you sandbox
+
+Use a synthetic German PID. This stack tests a wallet presentation and a manual KYC review. It does not check authority to represent a business or establish regulatory compliance. The existing Identity Dockerfile alone runs the simulator.
+
+## Dokploy handoff
+
+Deploy a **Docker Compose** service from the repository root using [eudi/dyou.compose.yaml](dyou.compose.yaml). Keep `eudi/compose.yaml` alongside it because Compose extends those services. Use a single private Docker host, an isolated project and a fresh data volume. The verifier image is pinned to Linux amd64. Do not mount the simulator database concurrently or grant public access to the private services.
+
+1. Prepare the bundle below or use an existing checked bundle. Transfer **only** the encrypted `access.p12` to the Docker host using a private channel. Set its owner to the verifier container's numeric UID 1002, GID 1001 and mode 0400. Use a restricted parent directory and confirm the container can read the mounted file. Keep the original PEM key on the operator's machine.
+2. Import `sandbox.env` as private runtime settings. Change `ACW_P12_FILE` from the workstation path to the absolute server file path, e.g. `/etc/acw-identity/dyou/access.p12`. Check the pasted registration JWT is intact. The bundle generates a **new** `ACW_ADMIN_PASSWORD`. You may set it to the existing test operator password instead. Keep all secrets out of Git, build arguments, screenshots and logs.
+3. Keep the two HTTPS origins below. Use [Dokploy domain routing](https://docs.dokploy.com/docs/core/domains) with **Strip Path off**. Keep the original Wallet sandbox route at the root on port 8765. Add just the more specific wallet path to the new service. Replace the old Identity root route at cutover so only one app handles it. Revert that route to the simulator to roll back.
+4. Disable request bodies, request paths, query strings, cookies and response headers in proxy logs and observability tools. Limit access to testers. Allow the public wallet POST paths through any browser login challenge. Re-deploy the Compose service after changing routes.
+
+| HTTPS host | Public path | Compose service | Port |
+| --- | --- | --- | --- |
+| kyc-dev.d0mains.xyz | `/` | identity | 8000 |
+| wallet-dev.d0mains.xyz | `/wallet/` | wallet | 8081 |
+| Private Docker network | none | verifier, trust | 8080 each |
+
+Check that the verifier stays on the private network, including after any automatic network changes by Dokploy. Do not expose `/ui/`, `/utilities/`, `/trust`, `/pid` or `/ready`. The wallet proxy only forwards request-object retrieval and response submission. It strips incoming cookies and authorization headers. Port 8765 continues to serve the separate prototype.
+
+## Trial
+
+- Check `https://kyc-dev.d0mains.xyz/healthz` shows `eudi_sandbox` and `test_only: true`. This checks the app and SQLite. Also confirm the private trust container is healthy and the verifier is running.
+- Sign in and select **New session → Identity → Create session**. Use an opaque test reference. The desktop drawer displays a QR. Keep it private.
+- Scan with the **phone camera**, open in the phone's default browser and tap **Continue on this phone**. If the automatic launch is blocked, tap **Open test wallet**. The QR transfers a short-lived hosted link. The phone starts the wallet transaction, so use the same browser profile on return.
+- In the d-you sandbox app check the ACW organisation, purpose, given name, family name and birthdate. Decline the first request. Verify the console shows **Declined**. Then use a fresh session to share the synthetic PID. Expect **Sandbox verified → Go to KYC review**. Claim values are available for five minutes. A successful presentation does not approve the case.
+- If the wallet rejects the request, record only the step, UTC time, wallet version and error category. Never paste the QR, session URL, callback, JWT, PID, credentials or codes into a ticket. Check that the `/wallet/` route preserved its prefix and is reaching port 8081. A working root page on port 8765 does not test this route. Check the browser profile and cookie settings for return errors. Create a fresh session after a failure.
+
+## Prepare a fresh bundle locally
+
+Use the [Hub CA setup](README.md#check-a-german-sandbox-registration). Select the exact KYC registration file, since a name-only registration cannot authorize birthdate. The output must be a new directory outside the repository.
+
+```bash
+.venv/bin/python eudi/prepare.py \
+  --access /private/rp/access.cer \
+  --registration "/private/rp/kyc-registration.jwt" \
+  --hub-ca-dir .local/hub-ca --wallet https://wallet-dev.d0mains.xyz \
+  prepare --dyou --expect-profile identity --key /private/rp/private.key \
+  --app https://kyc-dev.d0mains.xyz --out "$HOME/.config/acw-identity/dyou-sandbox"
+```
+
+Check access and registration revocation separately before the trial. Use `docker compose --env-file "$HOME/.config/acw-identity/dyou-sandbox/sandbox.env" -f eudi/dyou.compose.yaml config --quiet` to validate settings locally without exposing resolved secrets. The helper sets the private trust URL and leaves the legacy issuer pin empty. Do not use this bundle with the legacy Compose file.
+
+## Trust boundaries and limitations
+
+The dedicated d-you mode requires the German identity profile. The [private validator](trust/service.py) checks the signed [sandbox PID provider list](https://trustlists-sandbox.eudihub.de/) against the pinned list digest, signer certificate, German scheme, sequence 6, dates and separate test CA pins for issuance and revocation. This is a fixed sandbox snapshot. It has no explicit service-status field. The sandbox pins were compared with the public sandbox downloads. This does not establish production trust or validate the EU LOTL. Independently confirm the list signer with the operator before relying on it. The list is refreshed at most hourly, expires on 12 March 2027, and fails closed on rotation, expiration or a failed refresh. Review replacement pins and sequence before upgrading. Keep system clocks synchronized.
+
+The trust container requires outbound HTTPS to the sandbox list, www1.d-trust.net, crl.d-trust.net, crl.pid-provider.bundesdruckerei.de and the sandbox PID provider. Only a single directly issued leaf is supported for each signing role. The validator checks issuer signatures, validity, key usage and signed CRLs. The expected issuer is `https://preprod.pid-provider.bundesdruckerei.de`. Status URLs must use HTTPS under pid-provider.bundesdruckerei.de. An unexpected host, certificate profile, CRL or token format fails verification. Confirm these assumptions with a physical wallet.
+
+The [reference verifier v0.12.0 status client](https://github.com/eu-digital-identity-wallet/eudi-srv-verifier-endpoint/blob/v0.12.0/src/main/kotlin/eu/europa/ec/eudi/verifier/endpoint/adapter/out/tokenstatuslist/StatusListTokenValidator.kt) skips JWT signature verification. In this stack its network status fetch is disabled. The verifier calls the private trust service for certificate validation. Before releasing any claims, Identity separately requires a successful private check of the signed issuer JWT and a freshly retrieved, signed status list, including subject URI, validity, TTL when present, entry bounds and a zero status. Only the issuer JWT goes to this additional check. Disclosures and holder proof stay with Identity and the verifier. Identity also requires the verifier's validation endpoint to check the SD-JWT and holder binding against the original nonce and audience. Failure cannot fall back to the simulator. The original external-validator mode still requires its exact leaf pins.
+
+## Local integration test
+
+Use an isolated, disposable Compose project with a separate data volume, no webhook or external screening settings and loopback port mappings for identity and wallet only. Keep the HTTPS origins in the environment. The browser test intercepts its traffic locally and exercises real request signing, request replay rejection, an encrypted synthetic refusal and the return cookie. Use the generated test settings file and actual local port numbers.
+
+```bash
+python -m pip install -r requirements.txt -r eudi/requirements.txt playwright jwcrypto==1.6.4 zxing-cpp==3.2.2
+python -m playwright install chromium
+python -m unittest discover -s tests
+(cd eudi && python -m unittest)
+python -m tests.dyou_smoke /private/acw-sandbox/sandbox.env 18000 18081
+```
+
+The offline trust tests generate synthetic issuers and signed status data. A real device and a current test PID are still needed to test d-you.

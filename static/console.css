@@ -315,6 +315,9 @@ dialog::backdrop {background: #15203854; backdrop-filter: blur(2px)}
 .detail-title h3 {font-size: 20px; letter-spacing: -.025em; overflow-wrap: anywhere}
 .verification-link {background: #f1f5ff; border: 1px solid #dce5fc; border-radius: 12px; padding: 20px}
 .verification-link p {margin: 7px 0 17px}
+.handoff {text-align: center}
+.handoff img {max-width: 100%; height: auto; margin: 12px auto 0; border-radius: 8px}
+.handoff p {color: #334463; text-wrap: pretty}
 .link-buttons {display: flex; flex-wrap: wrap; gap: 10px}
 .link-buttons > * {flex: 1; white-space: nowrap; padding-inline: 9px}
 .facts {display: grid; grid-template-columns: minmax(88px, .39fr) 1fr; gap: 12px; margin: 23px 0; font-size: 14px; align-items: center}

@@ -1,5 +1,7 @@
 # Optional EUDI sandbox stack
 
+For the German identity demo, use the [d-you Docker Compose guide](DYOU.md). It includes a private PID trust service and the wallet route for an existing sandbox host. The external-validator stack remains available separately.
+
 Use this separate stack for registered sandbox testing. The [local simulator](../DEPLOY.md) has no dependency on these services. This setup targets a single trusted Docker host with separate HTTPS origins. The example domains are placeholders. The app, verifier image and German sandbox have **not** been tested together with a real wallet.
 
 | Service | Destination for the HTTPS edge | Role |
