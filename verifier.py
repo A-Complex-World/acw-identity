@@ -28,8 +28,10 @@ _PATHS = {
 _MAX_BYTES = 256 * 1024
 _TRUST_STEPS = frozenset({
     "issuer_format", "issuer_certificate", "issuer_signature", "issuer_validity", "issuer_profile",
+    "issuer_time_format", "issuer_expired", "issuer_not_yet_valid", "issuer_issued_at",
     "status_reference", "status_origin", "status_download", "status_format", "status_certificate",
     "status_signature", "status_validity", "status_subject", "status_freshness", "status_list",
+    "status_time_format", "status_expired", "status_not_yet_valid", "status_issued_at",
     "status_index", "status_not_valid",
 })
 

@@ -66,10 +66,11 @@ class Authority:
                   .serial_number(self.leaf.serial_number).revocation_date(self.now).build())
         return der(crl.sign(self.ca_key, hashes.SHA256()))
 
-    def token(self, typ, **claims):
+    def token(self, typ, *, include_iat=True, **claims):
         now = int(time.time())
+        times = {"iat":now} if include_iat else {}
         return sign(self.key, {"typ":typ,"alg":"ES256","x5c":self.chain},
-                    {"iat":now,"exp":now+300,**claims})
+                    {**times,"exp":now+300,**claims})
 
 
 class TrustTests(unittest.TestCase):
@@ -88,9 +89,9 @@ class TrustTests(unittest.TestCase):
         data = {"status_list":{"bits":1,"lst":encode(zlib.compress(b"\x02"))}, "sub":URI, **extra}
         return self.status.token("statuslist+jwt", **data).encode()
 
-    def issuer_token(self, index=0, uri=URI):
+    def issuer_token(self, index=0, uri=URI, **extra):
         return self.pid.token("dc+sd-jwt", iss="https://preprod.pid-provider.bundesdruckerei.de",
-                              vct="urn:eudi:pid:de:1", status={"status_list":{"uri":uri,"idx":index}})
+                              vct="urn:eudi:pid:de:1", status={"status_list":{"uri":uri,"idx":index}}, **extra)
 
     def accept(self, token):
         return self.client.post("/pid",json={"issuer_jwt":token}).json()["trusted"]
@@ -101,6 +102,43 @@ class TrustTests(unittest.TestCase):
             self.assertTrue(r["trusted"])
             self.assertEqual(service.b64(r["trustAnchor"]), der(signer.ca))
         self.assertTrue(self.accept(self.issuer_token()))
+
+    def test_pid_validity_start_without_issued_at(self):
+        now = int(time.time())
+        with patch.object(service.time, "time", return_value=now):
+            # A day boundary can be earlier than the current signer's start.
+            for start in (now - 86400, now):
+                self.assertTrue(self.accept(self.issuer_token(include_iat=False, nbf=start)))
+            self.assertFalse(self.accept(self.issuer_token(include_iat=False, nbf=now, index=1)))
+            self.assertTrue(self.accept(self.issuer_token(nbf=now, iat=now)))
+
+    def test_invalid_pid_dates_fail_with_private_step_only(self):
+        now = int(time.time())
+        with patch.object(service.time, "time", return_value=now):
+            for dates,step in [
+                ({"include_iat":False}, "issuer_time_format"),
+                ({"include_iat":False,"nbf":now+1}, "issuer_not_yet_valid"),
+                ({"include_iat":False,"nbf":now-1,"exp":now}, "issuer_expired"),
+                ({"nbf":now+1,"iat":now}, "issuer_not_yet_valid"),
+                ({"nbf":now,"iat":now+1}, "issuer_issued_at"),
+                ({"nbf":now,"iat":now-86400}, "issuer_issued_at"),
+                ({"nbf":now,"iat":None}, "issuer_time_format"),
+                ({"nbf":now,"iat":False}, "issuer_time_format"),
+                ({"nbf":False}, "issuer_time_format"),
+                ({"nbf":str(now)}, "issuer_time_format"),
+                ({"exp":None}, "issuer_time_format"),
+                ({"exp":str(now+10)}, "issuer_time_format"),
+            ]:
+                with self.subTest(dates=dates):
+                    response = self.client.post("/pid",json={"issuer_jwt":self.issuer_token(**dates)})
+                    self.assertEqual(response.json(), {"trusted":False,"step":step})
+        self.assertTrue(all(call.args[0] == self.pid.url for call in self.fetch.call_args_list))
+
+    def test_status_list_requires_issued_at_even_with_valid_nbf(self):
+        now = int(time.time())
+        self.files[URI] = self.status_token(include_iat=False, nbf=now-60)
+        response = self.client.post("/pid",json={"issuer_jwt":self.issuer_token(include_iat=False, nbf=now-60)})
+        self.assertEqual(response.json(), {"trusted":False,"step":"status_time_format"})
 
     def test_wrong_role_unrelated_and_appended_anchor(self):
         for kind,chain in (("PID",self.status.chain), ("EAA",self.pid.chain),

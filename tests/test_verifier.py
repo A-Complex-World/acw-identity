@@ -150,10 +150,13 @@ class VerifierTests(unittest.TestCase):
                 reply.read.return_value = json.dumps({"trusted":trusted}).encode()
                 self.assertEqual(_issuer_failure(token, set(), dyou=True) is None, trusted is True)
                 self.assertEqual(json.loads(conn.request.call_args.args[2]), {"issuer_jwt":issuer})
-            for step in ("status_download", "https://private.example", ["issuer_signature"], None):
+            known = ("status_download", "issuer_expired", "issuer_time_format", "issuer_not_yet_valid",
+                     "issuer_issued_at", "status_time_format", "status_expired", "status_not_yet_valid",
+                     "status_issued_at")
+            for step in (*known, "https://private.example", ["issuer_signature"], None):
                 reply.read.return_value = json.dumps({"trusted":False,"step":step}).encode()
                 self.assertEqual(_issuer_failure(token, set(), dyou=True),
-                                 "status_download" if step == "status_download" else "trust_rejected")
+                                 step if step in known else "trust_rejected")
             reply.read.return_value = b'{"trusted":true,"step":"status_signature"}'
             self.assertEqual(_issuer_failure(token, set(), dyou=True), "status_signature")
             reply.read.return_value = b'{"trusted":true}' + b' ' * 1024

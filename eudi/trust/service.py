@@ -181,10 +181,26 @@ def verified_claims(token, typ, role):
         cert, _ = trusted_leaf(parts[0]["x5c"], role)
     with checking(prefix + "_signature"):
         claims = signed(parts, cert, parts[0]["alg"] if role == "PIDStatus" else "ES256")
-    with checking(prefix + "_validity"):
-        now = time.time()
-        require(type(claims["iat"]) is int and type(claims["exp"]) is int and type(claims.get("nbf",0)) is int)
-        require(cert.not_valid_before_utc.timestamp() <= claims["iat"] <= now < claims["exp"] and claims.get("nbf",0) <= now)
+    # German SD-JWT PIDs can have nbf/exp without iat. The provider rounds
+    # nbf to Berlin midnight, so it cannot stand in for the signing instant.
+    # Older PIDs and status lists with iat still require a valid issuance time.
+    with checking(prefix + "_time_format"):
+        require(type(claims.get("exp")) is int)
+        if "nbf" in claims:
+            require(type(claims["nbf"]) is int)
+        if "iat" in claims:
+            require(type(claims["iat"]) is int)
+        else:
+            require(role == "PID" and "nbf" in claims)
+    now = time.time()
+    with checking(prefix + "_expired"):
+        require(now < claims["exp"])
+    if "nbf" in claims:
+        with checking(prefix + "_not_yet_valid"):
+            require(claims["nbf"] <= now)
+    if "iat" in claims:
+        with checking(prefix + "_issued_at"):
+            require(cert.not_valid_before_utc.timestamp() <= claims["iat"] <= now)
     return claims
 
 def check_status(status, uri, index):
