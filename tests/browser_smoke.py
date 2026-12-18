@@ -79,7 +79,19 @@ def exercise_showcase(admin, url):
     click("finish")
     expect(title).to_have_text("Lieferantenprofil eingereicht")
     page.close()
-    assert all(r == url + "/showcase" or r.startswith(url + "/static/") for r in requests)
+    assert all(r in (url + "/showcase", url + "/showcase/access") or r.startswith(url + "/static/") for r in requests)
+
+    guide = admin.context.new_page()
+    guide.set_viewport_size({"width":375,"height":812})
+    guide.goto(url + "/showcase/setup")
+    expect(guide.locator("h1")).to_have_text("d-you einrichten.")
+    expect(guide.locator('a[href^="https://testflight.apple.com/join/"]')).to_be_visible()
+    expect(guide.locator('a[href^="https://play.google.com/store/apps/"]')).to_be_visible()
+    assert guide.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    guide.locator("button[lang=en]").click()
+    expect(guide.locator("h1")).to_have_text("Set up d-you.")
+    expect(guide.locator(".primary")).to_have_attribute("href", "/showcase#lang=en")
+    guide.close()
 
     with admin.expect_popup() as popup:
         admin.locator("#showcase").click()

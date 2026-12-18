@@ -76,7 +76,7 @@ class Access:
                 raise HTTPException(400, "Select a workspace.")
             return ws
 
-    def router(self):
+    def router(self, *, demo_passwords=False):
         router = APIRouter(prefix="/admin", include_in_schema=False)
 
         @router.post("/login")
@@ -113,7 +113,8 @@ class Access:
                 rows = db.execute("SELECT * FROM workspaces ORDER BY created,rowid").fetchall()
             return {"workspaces":[workspace_info(r) for r in rows],
                     "base_url":self.store.base_url, "provider":self.store.provider,
-                    "checks":self.store.checks, "webhooks_enabled":self.store.hooks.enabled}
+                    "checks":self.store.checks, "webhooks_enabled":self.store.hooks.enabled,
+                    "demo_passwords":demo_passwords}
 
         def issue(db, ws):
             key = "acw_test_" + secrets.token_urlsafe(32)

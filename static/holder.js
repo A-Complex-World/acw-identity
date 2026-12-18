@@ -140,6 +140,18 @@ async function openSession(){
     'Der Anbieter kann die Beispieldaten bis zu fünf Minuten lang einsehen.'):
     t('Use your default browser. If you used iPhone Code Scanner, rescan with the Camera app before continuing. The operator can view shared test data for five minutes.',
       'Verwenden Sie Ihren Standardbrowser. Falls Sie den iPhone-Codescanner benutzt haben, scannen Sie erneut mit der Kamera-App. Der Anbieter kann die Testdaten fünf Minuten lang einsehen.'));
+  if(info.scenario) {
+    const purpose = {
+      bank:t('Confirm your test identity for a sample bank application.', 'Bestätigen Sie Ihre Testidentität für einen fiktiven Kontoantrag.'),
+      shop:t('ACW checks the test birth date. The shop receives only the 18+ result.',
+        'ACW prüft das Geburtsdatum des Testausweises. Der Shop erhält nur das Ergebnis für 18+.'),
+      supplier:t('Confirm your personal test identity. Company and mandate are simulated.',
+        'Bestätigen Sie Ihre Testidentität. Unternehmen und Vollmacht werden simuliert.')
+    };
+    set('subtitle',purpose[info.scenario]);
+    set('note',t('A Complex World GmbH processes these fields for this demo only. Use your default browser. On iPhone, scan with the Camera app instead of Code Scanner.',
+      'A Complex World GmbH verarbeitet diese Angaben nur für die Demo. Nutzen Sie Ihren Standardbrowser. Auf dem iPhone bitte mit der Kamera-App scannen, nicht mit dem Codescanner.'));
+  }
   set('accept',sim?t('Share test data','Testdaten teilen'):t('Continue on this phone','Auf diesem Gerät fortfahren'));
   byId('accept').onclick=()=>choose(sim?'simulate':'wallet');
   byId('decline').onclick=()=>choose('decline');

@@ -2,6 +2,8 @@
 
 Use a synthetic German PID. This stack tests a wallet presentation and a manual KYC review. It does not check authority to represent a business or establish regulatory compliance. The existing Identity Dockerfile alone runs the simulator.
 
+For customer meetings use [the showcase instructions](../SHOWCASE.md). The setup guide at `/showcase/setup` works without a login. The identity service manages guest passwords in memory. No extra deployment secret is required.
+
 ## Dokploy handoff
 
 Deploy a **Docker Compose** service from the repository root using [eudi/dyou.compose.yaml](dyou.compose.yaml). Keep `eudi/compose.yaml` alongside it because Compose extends those services. Use a single private Docker host, an isolated project and a fresh data volume. The verifier image is pinned to Linux amd64. Do not mount the simulator database concurrently or grant public access to the private services.
@@ -75,3 +77,5 @@ python -m tests.dyou_smoke /private/acw-sandbox/sandbox.env 18000 18081
 ```
 
 To repeat the touch test in WebKit, run `python -m playwright install webkit` and append `--webkit` to the last command. The browser test checks both links and prevents native app launch. The offline trust tests generate synthetic issuers and signed status data. A real device and a current test PID are still needed to test d-you.
+
+On Apple Silicon, the pinned AMD64 verifier runs under emulation. If repeated loopback runs hit the five-second verifier timeout, try a disposable local Compose override setting `JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=2 -Xint"` on the verifier. This allowed the full sequence to complete in the Mac test environment. Keep the override local. It changes JVM execution and leaves credential validation intact.

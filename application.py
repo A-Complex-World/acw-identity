@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 import flow
 import review
 import sessions
+from showcase import Showcase
 from access import Access, origin
 from hooks import Webhooks
 from storage import Store
@@ -36,6 +37,7 @@ def make_app():
     hooks = Webhooks.from_env()
     store = Store(os.environ.get("ACW_DATA_DIR","./data"), base_url, password, provider, hooks)
     access = Access(store, password)
+    demos = Showcase(store, access, enabled=bool(verifier and os.environ.get("EUDI_TRUST_MODE") == "dyou"))
     with store.db() as db:
         review.install(db)
     with store.write() as db:
@@ -44,6 +46,7 @@ def make_app():
     def tick():
         with store.write() as db:
             store.expire(db)
+            demos.expire()
         if hooks.enabled:
             with store.db() as db:
                 hooks.dispatch(db)
@@ -122,15 +125,20 @@ def make_app():
     def showcase():
         return FileResponse(STATIC / "showcase.html")
 
+    @app.get("/showcase/setup", include_in_schema=False)
+    def setup_guide():
+        return FileResponse(STATIC / "setup.html")
+
     @app.get("/return", include_in_schema=False)
     @app.get("/verify", include_in_schema=False)
     def holder():
         return FileResponse(STATIC / "holder.html")
 
-    app.include_router(access.router())
+    app.include_router(access.router(demo_passwords=demos.enabled))
     app.include_router(sessions.router(store, access.auth))
     app.include_router(review.router(store, access.auth))
-    app.include_router(flow.router(store, verifier))
+    app.include_router(demos.router())
+    app.include_router(flow.router(store, verifier, demos))
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     schema = app.openapi()
     schema["components"]["securitySchemes"] = {"workspaceKey":{"type":"http","scheme":"bearer"},

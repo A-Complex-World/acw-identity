@@ -1,44 +1,56 @@
-# ACW Identity customer demos
+# ACW Identity customer demos with d-you
 
-Open `/showcase` on your ACW Identity host. With the standard local launcher, use [the local gallery](http://127.0.0.1:8000/showcase). The gallery opens in German. Select **EN** at the top to switch languages. Share just the presentation tab during a meeting.
+Open `/showcase` on the [d-you sandbox stack](eudi/DYOU.md). Use **EN** to switch from German to English before creating the QR. Share only the presentation tab during meetings. Use synthetic test IDs throughout.
 
-| Start directly in German | Start directly in English | Customer decision |
+| German | English | What the customer sees |
 | --- | --- | --- |
-| `/showcase#demo=bank` | `/showcase#demo=bank&lang=en` | Can a bank send this application for KYC review? |
-| `/showcase#demo=shop` | `/showcase#demo=shop&lang=en` | Does the buyer meet the shop's 18+ policy? |
-| `/showcase#demo=supplier` | `/showcase#demo=supplier&lang=en` | Can this representative act on a €24,000 order? |
+| `/showcase#demo=bank` | `/showcase#demo=bank&lang=en` | Personal identity check for a bank application |
+| `/showcase#demo=shop` | `/showcase#demo=shop&lang=en` | Checkout with a server-calculated 18+ decision |
+| `/showcase#demo=supplier` | `/showcase#demo=supplier&lang=en` | Personal identity check followed by a simulated company mandate |
+| `/showcase/setup` | `/showcase/setup#lang=en` | Phone setup and download links |
 
-These links work without a login or wallet app. The fictional brands, people, mandates and orders run in the current tab. The simulations never create ACW sessions, call a registry, trigger webhooks, submit a real application or take payment. Use **Neu starten** to reset a scenario and **Alle Demos** to return to the gallery.
+## Before the meeting
 
-## A three-minute walkthrough
+- **Presenting yourself** — Sign in to the operator console once. Open `/showcase` in the same browser for isolated demos. Your operator session unlocks the QR action automatically.
+- **Letting a guest drive** — In the console select **Demo password → Create password**. Copy it privately before closing the window. Give your guest the gallery link and share the password separately. Never share the operator password. Each guest browser enters the demo password once, when starting its first wallet check.
+- **Preparing a phone** — Send the public setup guide ahead of time. It covers [TestFlight](https://testflight.apple.com/join/a2Qxrr2C), [Google Play](https://play.google.com/store/apps/details?id=org.sprind.wallet.sandbox) and the [simulated ID](https://identity-docs.scrive.com/guides/providers/eudi-wallet/testing). Access to the app depends on the platform and sandbox operator. The [standard wallet](https://d-you.gov.de/) is separate.
+- **Rehearsing** — The gallery, setup guide and browser-only simulations are public. Use the simulation button to rehearse without contacting the verifier. The standalone simulator installation supports rehearsals and the existing console simulator. Only the d-you stack enables the protected guest QR flows.
 
-### 1. Nordufer · Konto eröffnen
+## Scan a fresh QR in any scenario
 
-> „Sie geben Vorname, Nachname und Geburtsdatum frei. Die Bank kann damit die Prüfung starten. Über die Kontoeröffnung entscheidet sie separat.“
+1. Choose a scenario and **Mit d-you prüfen · QR-Code**. If prompted, use the temporary demo password. Check the requested fields, then choose **QR-Code erstellen**.
+2. On iPhone, scan using Camera in Photo mode and open a regular Safari tab. Avoid Code Scanner in Control Center. On a single device choose **Auf diesem Gerät öffnen** instead.
+3. Choose **Auf diesem Gerät fortfahren → d-you öffnen**. Check A Complex World GmbH, the purpose and the requested test fields in the wallet. Approve only inside d-you and return to the same browser. The desktop updates automatically.
+4. Use **Neu starten** to repeat or **Alle Demos** to switch scenarios. Each check needs a new scan. Keep the QR private and cancel unused requests. Closing a tab by itself leaves a link open until expiry.
 
-Choose **Wallet simulieren**, show the three fields, then **Daten freigeben** and **Testantrag einreichen**. The result is **Antrag in Prüfung**. Restart and select **Ablehnen** to show what happens when the customer withholds consent.
+The German identity registration requests first name, family name and birth date in all three scenarios. The real check always uses the existing signed sandbox PID, issuer trust, status and holder-binding checks. A failed or declined request cannot complete the wallet step. The presentation screen receives no names or birth dates. No real account, payment, contract or supplier record is created.
 
-### 2. Weitrot · Alter nachweisen
+### Nordufer · Konto eröffnen
 
-> „Der Shop möchte nur wissen, ob ich mindestens 18 bin. Mein Name und mein Geburtsdatum bleiben in der Wallet.“
+> „Die Wallet bestätigt die Identität. Über die Kontoeröffnung entscheidet die Bank separat.“
 
-Change the bottle quantity. Select **Wallet simulieren** and **Unter 18**, then **Altersnachweis teilen**. The shop receives **Nein** and blocks checkout. Retry with **18 oder älter** and show the single **Ja** response before placing the test order. This is a simulated age credential. No date of birth is collected or used to calculate age.
+After **Testausweis bestätigt**, submit the fictional application. For an operator-led KYC review, open **Customer demos** from the console in the desired workspace and choose the bank example. This special bank path creates the usual workspace session and displays its reference for follow-up under **Sessions**. Normal [retention and access rules](README.md#data-handling-and-boundaries) and configured default-workspace webhooks apply. Opening the gallery directly or reloading it returns to isolated mode.
 
-### 3. Werkraum · Lieferant werden
+### Weitrot · Alter nachweisen
 
-> „Für diesen Auftrag müssen wir zwei Dinge wissen. Welche Firma steht dahinter, und darf diese Person für 24.000 Euro handeln?“
+> „ACW prüft das Geburtsdatum des Testausweises. Der Shop erfährt nur, ob die Person mindestens 18 ist.“
 
-Choose **Business Wallet simulieren**. Select **10.000,00 €** and **Nachweise teilen** to show an insufficient mandate. Retry with **50.000,00 €** and submit the test profile for review. The supplier stays the same. Only the representative's limit changes. Company identity and authority are simulated. No live business wallet, KYB screening or signature is involved.
+Change the bottle quantity and scan the code. ACW derives the 18+ decision from the verified test birth date using the UTC calendar date. A negative decision blocks checkout. The current credential request includes identity data. A wallet-issued, age-only proof would require a separate registration and verifier profile. For a predictable negative example without a second test ID, use **Ohne App simulieren → Unter 18**.
 
-## Bank demo with the d-you sandbox
+### Werkraum · Lieferant werden
 
-1. Sign in to the operator console on the **EUDI sandbox** installation. Select a dedicated test workspace and open **Customer demos**. Keep the console private. This opens a separate tab with presenter controls for the selected workspace. Reopen it from the console after a reload or a workspace change.
-2. Select **Konto eröffnen** → **Mit d-you testen** → **QR-Code erstellen**. Set the language before creating the QR. For a rehearsal, choose **Ohne App simulieren**. On a simulator installation the extra option opens the ACW simulator instead.
-3. Use only a sandbox test ID. On iPhone, scan with the **Camera** app and open in a regular Safari tab. Avoid Code Scanner in Control Center. Tap **Auf diesem Gerät fortfahren** and **d-you öffnen**. Confirm the request from A Complex World GmbH in d-you and return to the original browser. The wallet app controls its own language.
-4. The presentation tab updates automatically. After a successful check it shows **Testausweis bestätigt** and an opaque reference. Match the reference in **Sessions** for the separate KYC review. Keep the operator's data view off the shared screen. A successful check alone never opens an account.
+> „Der Testausweis bestätigt die Person. Im nächsten Schritt zeigen wir mit Beispieldaten, ob die Vollmacht für diesen Auftrag ausreicht.“
 
-The presenter action creates a real test session subject to the workspace quota and any configured default-workspace webhooks. It requests first name, last name and date of birth. Status polling on the presentation screen never reads the operator's claim details. Treat the QR as a private link for one intended tester. Cancel it before switching scenarios. Closing the tab alone leaves an unused request open until it expires after ten minutes. See [retention and access limits](README.md#data-handling-and-boundaries) for the operator data lifecycle.
+After scanning, choose the €10,000 sample mandate for the €24,000 order. Repeat with €50,000 to proceed. The wallet verifies the person only. The company, its link to this person and the mandate are fictional. There is no live business credential, KYB screening, registry query or signature.
+
+## Access and lifecycle
+
+One generated demo password is active across the installation for two hours. **Demo password → Revoke** ends guest access and cancels pending guest requests. Replacing the password also revokes the previous one. Restarting Identity invalidates the demo password, guest sessions and isolated checks. Admin access stays separate. Only a signed-in operator can issue a password.
+
+Guest sessions use an opaque, Secure, HttpOnly cookie. The phone needs only its signed one-session link. Guest status and cancellation require the initiating browser. Isolated checks create no workspace records, API keys, claim cache entries, reviews or webhooks. ACW keeps the demo state and any age decision in memory until at most one minute past the ten-minute link expiry. Guest links expire sooner if the password ends. The wallet and verifier have their own data lifecycles.
+
+Limits apply per installation, with ten failed password attempts per minute, 64 guest logins per password, 20 new checks per minute, 40 pending checks and at most five pending per browser session.
 
 ## Verification
 
-Run the [browser journey](README.md#run-the-checks) for both languages, accepted and blocked outcomes, private presentation and simulator handoff. On an isolated local d-you stack, add `--showcase` to `python -m tests.dyou_smoke <settings-file> <identity-port> <wallet-port>` to check the German QR and encrypted refusal. Use `--webkit` to exercise WebKit. The unmodified command checks the English operator path. A physical phone test is still needed to verify the app launch on the deployed host.
+Run the [browser journey](README.md#run-the-checks) for the operator simulator and the guide. On a **disposable local** d-you stack use `python -m tests.dyou_smoke <settings-file> <identity-port> <wallet-port> --guest shop` to issue a temporary password, start a QR in a separate guest browser, send an encrypted refusal and revoke access. This replaces any previous demo password on that stack. Also try `--guest bank`, `--guest supplier`, `--showcase` for the workspace bank path and `--webkit` for WebKit. Confirm the native app launch separately on a physical phone after deployment.

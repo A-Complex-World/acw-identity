@@ -88,7 +88,7 @@ class Platform(Base):
         self.assertEqual(client.get("/healthz",headers={"Host":"127.0.0.1:8000"}).status_code,200)
         self.assertEqual(client.get("/",headers={"Host":"other.example"}).status_code,400)
         for path in ("/","/verify","/return","/static/holder.js","/static/console.css","/static/review.js",
-                     "/showcase","/static/showcase.js","/static/manrope.woff2","/openapi.json"):
+                     "/showcase","/showcase/setup","/static/setup.js","/static/showcase.js","/static/manrope.woff2","/openapi.json"):
             response=client.get(path)
             self.assertEqual(response.status_code,200,path)
             self.assertIn("frame-ancestors 'none'",response.headers["content-security-policy"])

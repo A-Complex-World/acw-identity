@@ -8,9 +8,9 @@ ACW Identity is a development application for testing customer onboarding with a
 
 ## Customer demos
 
-Open `/showcase` for three German demos with an English switch. Try a bank application, an 18+ checkout or a supplier mandate. Each simulation runs entirely in the browser. For the bank demo with a sandbox ID, sign in to a d-you installation and select **Customer demos** in the console.
+Open `/showcase` for three German demos with an English switch. On the [d-you stack](eudi/DYOU.md), each scenario accepts a sandbox PID through a scannable QR. Sign in as an operator or create a two-hour guest password under **Demo password** in the console. The public setup guide at `/showcase/setup` includes the iOS and Android sandbox links. Browser-only rehearsals remain available without signing in.
 
-The [presenter guide](SHOWCASE.md) includes direct links, German talking points, unsuccessful examples and the steps for the d-you QR handoff.
+The [presenter guide](SHOWCASE.md) explains what the wallet verifies, which steps are simulated, and how to revoke guest access.
 
 ## Start on your computer
 

@@ -65,22 +65,29 @@ def public_view(row):
     # Never include reference, workspace key, wallet response, or submitted claims here.
     info = {"provider":row["provider"], "type":row["kind"], "status":row["status"],
             "required_claims":PROFILES[row["kind"]], "expires_at":iso(row["expires"])}
+    if "scenario" in row.keys():
+        info["scenario"] = row["scenario"]
     if row["provider"] == "simulator" and row["status"] == "pending":
         info["example"] = {k:SYNTHETIC[k] for k in info["required_claims"]}
     return info
 
 
-def router(store, verifier):
+def router(store, verifier, demos):
     api = APIRouter(prefix="/flow", include_in_schema=False)
 
+    def finish(db, row, status, claims=None):
+        if "scenario" in row.keys():
+            return demos.finish(row, status, claims)
+        return store.finish(db, row, status, claims)
+
     def lookup(db, sid, pending=True):
-        row = db.execute("SELECT * FROM sessions WHERE id=?", (sid,)).fetchone()
+        row = demos.rows.get(sid) or db.execute("SELECT * FROM sessions WHERE id=?", (sid,)).fetchone()
         if not row:
             raise HTTPException(404, "Invalid or unavailable link.")
         if row["status"] == "pending" and row["expires"] <= time.time():
             if pending:
                 raise HTTPException(410, "This link has expired.")
-            row = store.finish(db, row, "expired")
+            row = finish(db, row, "expired")
         if pending and row["status"] != "pending":
             raise HTTPException(409, "This link has already closed.")
         return row
@@ -107,7 +114,7 @@ def router(store, verifier):
         with store.write() as db:
             row = lookup(db, sid)
             if body.action == "decline":
-                return public_view(store.finish(db, row, "declined"))
+                return public_view(finish(db, row, "declined"))
             if body.action == "simulate" and row["provider"] == "simulator":
                 return public_view(store.finish(db, row, "simulated", public_view(row)["example"]))
             if body.action != "wallet" or row["provider"] != "eudi_sandbox" or not verifier:
@@ -123,7 +130,7 @@ def router(store, verifier):
         except VerifierError:
             with store.write() as db:
                 if store.transactions.get(sid) is binding:
-                    store.finish(db, row, "failed")
+                    finish(db, row, "failed")
             raise HTTPException(502, "Could not start the wallet request. Ask the operator to check the verifier.") from None
         with store.write() as db:
             lookup(db, sid)
@@ -169,6 +176,6 @@ def router(store, verifier):
             if status == "failed":
                 # Never log identifiers, callback data, verifier payloads or exceptions.
                 logging.getLogger(__name__).warning("EUDI verification failed at %s", step or "unknown")
-            return {**public_view(store.finish(db, row, status, claims)), "language":binding.language}
+            return {**public_view(finish(db, row, status, claims)), "language":binding.language}
 
     return api

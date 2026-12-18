@@ -146,13 +146,14 @@ svg {display: block}
   border: 0; background: transparent; font-size: 14px; font-weight: 570; text-overflow: ellipsis;
 }
 .nav-group {color: var(--muted); margin: 35px 13px 11px}
-nav a {
+nav a,#demo-password {
   display: flex; gap: 13px; align-items: center; padding: 11px 13px; border-radius: 9px; margin-bottom: 3px;
   font-size: 14px; font-weight: 510; color: #4a5870;
 }
-nav a:hover {background: #f5f7fc; text-decoration: none}
+#demo-password {width:100%;border:0;background:none}
+nav a:hover,#demo-password:hover {background: #f5f7fc; text-decoration: none}
 nav a[aria-current] {background: #edf2ff; color: #204ed9; font-weight: 610}
-nav a .icon {width: 19px; height: 19px}
+nav a .icon,#demo-password .icon {width: 19px; height: 19px}
 .rail-foot {display: flex; align-items: center; justify-content: space-between; margin: auto 0 0; padding: 18px 6px 5px}
 .profile {display: flex; align-items: center; gap: 10px; font-size: 14px; line-height: 1.4; font-weight: 600}
 .profile small {font-size: 12px}

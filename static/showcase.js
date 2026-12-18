@@ -49,12 +49,12 @@ const info = () => ({
   shop: {
     sector: 'E-Commerce · 18+',
     title: t('Alter nachweisen','Prove your age'),
-    hook: t('Wein bestellen und nur die Altersgrenze bestätigen. Name und Geburtsdatum bleiben privat.',
-      'Order wine using just an age threshold. Your name and birth date stay private.'),
+    hook: t('Wein bestellen und das Alter nachweisen. Der Shop bekommt nur das Ergebnis der Prüfung.',
+      'Order wine with an age check. The shop receives only the result.'),
     brand: 'Weitrot', product: t('Warenkorb','Shopping bag'),
     request: t('Sind Sie mindestens 18?','Are you 18 or older?'),
-    detail: t('Unser Shop verkauft nur an Erwachsene. Wir brauchen nur ein Ja oder Nein. Name und Geburtsdatum bleiben in Ihrer Wallet.',
-      'Our store sells only to adults. We only need a yes or no. Your name and date of birth stay in your wallet.'),
+    detail: t('Unser Shop verkauft nur an Erwachsene. Für die Bestellung genügt uns ein Ja oder Nein.',
+      'Our store sells only to adults. We only need a yes or no for checkout.'),
     grant: t('Altersnachweis teilen','Share age proof'),
     success: t('Bestellung eingegangen','Order received'),
     next: t('Die Altersfreigabe hat den Kauf ermöglicht. In dieser Demo gibt es weder Versand noch Zahlung.',
@@ -65,12 +65,12 @@ const info = () => ({
   supplier: {
     sector: t('Einkauf · KYB','Procurement · KYB'),
     title: t('Lieferant werden','Register a supplier'),
-    hook: t('Firmendaten und Vollmacht vorlegen. Reicht das Mandat für den ersten Auftrag?',
-      'Present company details and a mandate. Does it cover the first order?'),
+    hook: t('Identität bestätigen und eine Beispielvollmacht für den ersten Auftrag prüfen.',
+      'Confirm your identity and check a sample mandate for the first order.'),
     brand: 'Werkraum', product: t('Lieferantenportal','Supplier portal'),
     request: t('Vertretungsrecht belegen','Prove authority to act'),
-    detail: t('Wir brauchen einen Firmennachweis und eine Vollmacht, die den Auftragswert abdeckt.',
-      'We need a company credential and authority to act for the full order value.'),
+    detail: t('Bestätigen Sie zuerst Ihre Identität. Danach prüfen wir eine fiktive Vollmacht für diesen Auftrag.',
+      'First confirm your identity. Then check a fictional mandate for this order.'),
     grant: t('Nachweise teilen','Share credentials'),
     success: t('Lieferantenprofil eingereicht','Supplier profile submitted'),
     next: t('Der Einkauf hat die Unterlagen zur Prüfung erhalten. Eine Registerabfrage oder Vertragsunterzeichnung findet in dieser Demo nicht statt.',
@@ -86,7 +86,10 @@ const supplier = 'Kant Metallbau GmbH';
 let scene, phase, choice, quantity, live, current, timer, error, busy;
 const workspace = entry.get('workspace');
 let presenter = null;
-const sandbox = () => presenter?.provider === 'eudi_sandbox';
+let access = {dyou:false, unlocked:false};
+const workspaceRun = () => scene==='bank' && !!presenter;
+const sandbox = () => access.dyou || presenter?.provider === 'eudi_sandbox';
+const guide = () => '/showcase/setup' + (english?'#lang=en':'');
 const mode = () => live ? (sandbox() ? 'd-you · Sandbox' : 'ACW Simulator') : 'Simulation';
 
 function header() {
@@ -95,6 +98,7 @@ function header() {
       <img src="/static/acwcube.svg" width="30" height="34" alt="">ACW <span>Identity</span>
     </button>
     <div class="tools">
+      <a class="guide-link" href="${guide()}" target="_blank" rel="noopener noreferrer">${icon('wallet')}<span>${t('d-you einrichten','Set up d-you')}</span></a>
       ${scene ? button('reset',t('Neu starten','Restart'),'reset','quiet') : ''}
       <div class="languages" role="group" aria-label="Sprache / Language">
         <button data-action="de" lang="de" aria-pressed="${!english}">DE</button>
@@ -123,7 +127,8 @@ function gallery() {
       </button>`;
     }).join('')}</div>
     <footer>${icon('shield')}<span>${t('Fiktive Anbieter und Testdaten.','Fictional businesses and test data.')}
-    ${presenter ? (sandbox()?t('Beim Kontoantrag können Sie auch die d-you Sandbox nutzen.', 'The account application also supports the d-you sandbox.'):
+    ${access.dyou ? t('Alle drei Demos unterstützen den d-you Testausweis.','All three demos support your d-you test ID.') :
+      presenter ? (sandbox()?t('Beim Kontoantrag können Sie auch die d-you Sandbox nutzen.', 'The account application also supports the d-you sandbox.'):
       t('Beim Kontoantrag können Sie auch den ACW Simulator nutzen.', 'The account application also supports the ACW simulator.')) :
       t('Alle drei Abläufe funktionieren ohne Wallet-App.','All three experiences work without a wallet app.')}</span></footer>
   </section>`;
@@ -147,15 +152,27 @@ function product(c) {
     <h2>${c.product}</h2>${summary}</div></aside>`;
 }
 
+function disclosure() {
+  const data = t('A Complex World GmbH fragt Vorname, Nachname und Geburtsdatum aus dem Testausweis ab. ',
+    'A Complex World GmbH requests first name, last name and birth date from your test ID. ');
+  if (workspaceRun()) return data + t('Dieser Testfall wird im aktiven Arbeitsbereich angelegt. Die Angaben bleiben auf diesem Bildschirm verborgen.',
+    'This creates a test in the active workspace. This screen hides those values.');
+  if (scene==='shop') return data + t('ACW berechnet daraus das Alter. Der Shop sieht nur das Ergebnis für 18+.',
+    'ACW calculates age from the birth date. The shop sees only the 18+ result.');
+  if (scene==='supplier') return data + t('d-you bestätigt Ihre Identität. Firma und Vollmacht werden simuliert.',
+    'd-you confirms your personal identity. Company and mandate are simulated.');
+  return data + t('Der Kontoantrag wird simuliert. Die Demo speichert keine Ausweisdaten.',
+    'The application is simulated. The demo retains no ID details.');
+}
+
 function intro(c) {
-  const available = scene==='bank' && presenter;
-  const start = available ? button('live',sandbox() ? t('Mit d-you testen','Try with d-you') : t('ACW Simulator öffnen','Open ACW Simulator'), sandbox()?'qr':'wallet') : '';
+  const available = workspaceRun() || access.dyou;
+  const start = available ? button('live',sandbox() ? t('Mit d-you prüfen · QR-Code','Verify with d-you · QR code') : t('ACW Simulator öffnen','Open ACW Simulator'), sandbox()?'qr':'wallet') : '';
   return `<h1>${c.request}</h1><p>${c.detail}</p>
     <div class="controls">${start}
     ${button('simulate', available ? t('Ohne App simulieren','Simulate without an app') :
       (scene==='supplier' ? t('Business Wallet simulieren','Simulate a business wallet') : t('Wallet simulieren','Simulate a wallet')), 'wallet',available?'secondary':'primary')}</div>
-    ${available ? `<p class="fine">${sandbox()?t('Nur die d-you Sandbox mit Testausweis verwenden. Die Identitätsanfrage kommt von A Complex World GmbH.',
-      'Use only the d-you sandbox and a test ID. A Complex World GmbH requests the identity data.'):
+    ${available ? `<p class="fine">${sandbox()?disclosure():
       t('Der ACW Simulator legt einen Testfall in der Konsole an.','The ACW Simulator creates a test case in the console.')}</p>` : ''}`;
 }
 
@@ -164,8 +181,8 @@ function result(c) {
     const messages = {
       declined:[t('Freigabe abgelehnt','Sharing declined'),t('Es wurden keine Daten geteilt.','No data was shared.')],
       blocked: scene==='shop' ?
-        [t('Altersgrenze nicht erreicht','Age requirement not met'),t('Die Wallet hat die Frage „18 oder älter?“ mit Nein beantwortet. Der Einkauf bleibt gesperrt.',
-          'The wallet returned “No” to the age check. Checkout stays locked.')] :
+        [t('Altersgrenze nicht erreicht','Age requirement not met'),t('Ergebnis der Altersprüfung für 18+ ist „Nein“. Der Einkauf bleibt gesperrt.',
+          'The 18+ check returned “No”. Checkout stays locked.')] :
         [t('Vollmacht reicht nicht aus','Mandate limit exceeded'),t('Die Firma ist bekannt, aber die Vollmacht gilt nur bis','The company is identified, but the mandate only covers')+' '+money(mandates[choice])+'. '+t('Für diesen Auftrag brauchen Sie eine höhere Vollmacht.','A higher limit is required for this order.')],
       failed:[t('Prüfung fehlgeschlagen','Check unsuccessful'),t('Starten Sie eine neue Prüfung mit einem Testausweis.','Start a new check with a test ID to continue.')],
       expired:[t('Zeit abgelaufen','Session expired'),t('Starten Sie eine neue Prüfung.','Start a new check.')],
@@ -177,7 +194,16 @@ function result(c) {
   }
   const done = phase==='done';
   const bank = scene==='bank';
-  const heading = live ? (sandbox()?t('Testausweis bestätigt','Test ID verified'):t('Simulation abgeschlossen','Simulation complete')) :
+  const review = live && workspaceRun();
+  if (phase==='mandate') return `<span class="seal">${icon('check')}</span>
+    <h1>${t('Testausweis bestätigt','Test ID verified')}</h1>
+    <p>${t('d-you hat die Person bestätigt. Wie weit reicht die fiktive Vollmacht für Kant Metallbau?',
+      'd-you verified the person. What does the fictional mandate for Kant Metallbau cover?')}</p>
+    <label class="mandate">${t('Beispielvollmacht · Simulation','Sample mandate · Simulation')}
+      <select id="mandate">${mandates.map((amount,i)=>`<option value="${i}">${money(amount)}</option>`).join('')}</select>
+    </label><div class="controls">${button('mandate',t('Vollmacht prüfen','Check mandate'))}</div>`;
+  const heading = review ? (sandbox()?t('Testausweis bestätigt','Test ID verified'):t('Simulation abgeschlossen','Simulation complete')) :
+    live && bank && !done ? t('Testausweis bestätigt','Test ID verified') :
     done ? c.success : bank ? t('Identität bestätigt','Identity confirmed') :
     scene==='shop' ? t('Alter bestätigt','Age confirmed') : t('Vollmacht ausreichend','Mandate covers the order');
   const body = bank ? t('Die angeforderten Angaben liegen vor. Die KYC-Prüfung folgt separat.',
@@ -188,17 +214,19 @@ function result(c) {
   const action = bank ? t('Testantrag einreichen','Submit test application') :
     scene==='shop' ? t('Testbestellung abschließen','Place test order') :
     t('Testprofil einreichen','Submit test profile');
-  const receipt = live && current ? `<div class="reference"><small>${t('Referenz in der ACW-Konsole','ACW console reference')}</small><strong>${esc(current.reference)}</strong></div>` :
-    done?'':`<div class="received">${evidence()}</div>`;
+  const receipt = review ? `<div class="reference"><small>${t('Referenz in der ACW-Konsole','ACW console reference')}</small><strong>${esc(current.reference)}</strong></div>` :
+    done || (bank && live)?'':`<div class="received">${evidence()}</div>`;
   return `<span class="seal">${icon('check')}</span><h1>${heading}</h1>
-    <p>${live ? t('Der Testfall liegt in der ACW-Konsole zur KYC-Prüfung bereit. Es wurde kein Konto eröffnet.',
-      'The test case is ready for KYC review in the ACW console. No account was opened.') : done ? c.next : body}</p>${receipt}
+    <p>${review ? t('Der Testfall liegt in der ACW-Konsole zur KYC-Prüfung bereit. Es wurde kein Konto eröffnet.',
+      'The test case is ready for KYC review in the ACW console. No account was opened.') :
+      done ? c.next : live && bank ? t('Die Wallet-Prüfung war erfolgreich. Sie können den fiktiven Antrag jetzt einreichen.',
+      'The wallet check succeeded. You can now submit the sample application.') : body}</p>${receipt}
     <div class="controls">${done ? button('home',t('Weitere Demos','More demos')) : button('finish',action)}</div>`;
 }
 
 function scenePage() {
   const c = info()[scene];
-  const label = phase==='start' && presenter && scene==='bank' ? t('Testumgebung','Test environment') : mode();
+  const label = phase==='start' && (access.dyou || workspaceRun()) ? (sandbox()?'d-you · Sandbox':t('Testumgebung','Test environment')) : mode();
   return `<div class="frame experience ${scene}">
     <div class="breadcrumb">${button('home',t('Alle Demos','All demos'),'back','plain')}
       <span>${c.sector}</span></div>
@@ -214,7 +242,8 @@ function scenePage() {
         </div>
       </div>
     </section>
-    <footer>${icon('shield')}<span>${c.benefit}</span></footer>
+    <footer>${icon('shield')}<span>${scene==='supplier' && live ? t('Nur die Person wird über d-you geprüft. Firma und Vollmacht sind Beispieldaten.',
+      'Only the person is verified via d-you. The company and mandate are sample data.') : c.benefit}</span></footer>
   </div>`;
 }
 
@@ -223,7 +252,7 @@ function evidence() {
     [t('Geburtsdatum','Date of birth'),english?'12 Aug 1983':'12.08.1983']] :
     scene==='shop' ? [[t('18 oder älter','18 or older'),ageProofs[choice]?t('Ja','Yes'):t('Nein','No')]] :
     [[t('Firma','Company'),supplier],[t('Registerkennung','Registry ID'),'DE-DEMO-0482'],
-      [t('Vertretung','Representative'),'Erika Mustermann'],[t('Vollmacht bis','Authority up to'),money(mandates[choice])]];
+      [t('Vertretung','Representative'),live?t('Testperson · d-you','Test user · d-you'):'Erika Mustermann'],[t('Vollmacht bis','Authority up to'),money(mandates[choice])]];
   return facts(rows);
 }
 
@@ -244,16 +273,30 @@ function consent() {
 function walletBody() {
   if (!live) return consent();
   if (busy) return `<h2 id="dialog-title">${t('Bitte warten …','Please wait…')}</h2>`;
+  if (access.dyou && !workspaceRun() && !access.unlocked) return `
+    <h2 id="dialog-title">${t('Demo freischalten','Unlock demo')}</h2>
+    <p>${t('Verwenden Sie das zeitlich begrenzte Demo-Passwort von ACW. Geben Sie hier niemals Ihre Wallet-PIN ein.',
+      'Use the temporary demo password from ACW. Never enter your wallet PIN here.')}</p>
+    <form id="unlock" method="post">
+      <label>${t('Demo-Passwort','Demo password')}
+        <input id="pass" type="password" maxlength="64" required autocomplete="off" placeholder="XXXX-XXXX-XXXX"></label>
+      <div role="alert" class="warning">${error===429?t('Zu viele Versuche. Bitte warten Sie eine Minute.','Too many attempts. Wait a minute.'):
+        error?t('Passwort ungültig oder abgelaufen.','Incorrect or expired password.'):''}</div>
+      <button class="primary" type="submit">${t('Freischalten','Unlock')}${icon('arrow')}</button>
+    </form>
+    <a class="setup-help" href="${guide()}" target="_blank" rel="noopener noreferrer">${t('d-you einrichten','Set up d-you')}</a>`;
   if (error) return `<h2 id="dialog-title">${t('Verbindung prüfen','Check your connection')}</h2>
-    <p>${t('Die ACW-Konsole ist nicht erreichbar oder die Anmeldung ist abgelaufen. Prüfen Sie die Sitzung vor einem Neustart in der Konsole.',
-      'The console is unavailable or your login has expired. Check the session in the console before restarting.')}</p>
+    <p>${error===429?t('Zu viele aktive Prüfungen. Schließen Sie eine Sitzung oder warten Sie kurz.',
+      'Too many active checks. Close a session or wait a moment.') :
+      t('Der Dienst ist nicht erreichbar oder die Sitzung ist abgelaufen. Bitte prüfen Sie Ihre Verbindung und starten Sie die Demo bei Bedarf neu.',
+      'The service is unavailable or the session has expired. Check the connection and restart the demo if needed.')}</p>
     <div class="controls">${button('retry',t('Erneut versuchen','Retry'),'reset')}
       ${button('leave',t('Demo verlassen','Exit demo'),'','secondary')}</div>`;
   if (!current?.ticket) return `<h2 id="dialog-title">${sandbox()?t('Testausweis bereithalten','Have your test ID ready'):t('Testfall starten','Start a test case')}</h2>
-    <p>${t('Ein Testfall wird im aktiven Arbeitsbereich angelegt. Angefragt werden Vorname, Nachname und Geburtsdatum. Diese Angaben bleiben auf diesem Bildschirm verborgen.',
-      'This creates a test in the active workspace. It requests a first name, last name and birth date. This screen will hide those values.')}</p>
-    ${presenter.hooks?`<p class="warning">${t('Der konfigurierte Webhook erhält den Sitzungsstatus.','The configured webhook will receive session status updates.')}</p>`:''}
-    <div class="controls">${button('create',sandbox()?t('QR-Code erstellen','Create QR code'):t('Sitzung erstellen','Create session'))}</div>`;
+    <p>${disclosure()}</p>
+    ${workspaceRun() && presenter.hooks?`<p class="warning">${t('Der konfigurierte Webhook erhält den Sitzungsstatus.','The configured webhook will receive session status updates.')}</p>`:''}
+    <div class="controls">${button('create',sandbox()?t('QR-Code erstellen','Create QR code'):t('Sitzung erstellen','Create session'))}</div>
+    ${sandbox()?`<a class="setup-help" href="${guide()}" target="_blank" rel="noopener noreferrer">${t('d-you einrichten','Set up d-you')}</a>`:''}`;
   return `<h2 id="dialog-title">${sandbox()?t('Mit der Kamera scannen','Scan with Camera'):t('Testdaten teilen','Share test data')}</h2>
     ${sandbox()?`<img id="qr" src="${current.qr}" alt="${t('QR-Code für den Testausweis','QR code for the test ID')}">
       <p>${t('Auf dem iPhone die Kamera-App verwenden. In Safari „Auf diesem Gerät fortfahren“ und „d-you öffnen“ wählen.',
@@ -270,6 +313,7 @@ function drawDialog() {
     ${button('close','','close','dismiss','aria-label="'+t('Schließen','Close')+'" '+(busy?'disabled':''))}</div>
     <div class="wallet-body">${walletBody()}</div>`;
   if (!dialog.open) dialog.showModal();
+  $('pass')?.focus();
 }
 
 function draw() {
@@ -310,8 +354,7 @@ function conclude(next) {
   if (window.innerWidth < 760) document.querySelector('.process').scrollIntoView({block:'start'});
 }
 
-// A plain /showcase link never calls the operator API. The workspace fragment
-// selects an existing login and is removed from the address bar on first draw.
+// Only the console shortcut opts the bank demo into a workspace.
 async function api(path, body, key) {
   const headers={'Accept':'application/json'};
   if (body) headers['Content-Type']='application/json';
@@ -320,27 +363,48 @@ async function api(path, body, key) {
   const response=await fetch(path,{method:body?'POST':'GET',headers,
     body:body?JSON.stringify(body):undefined,credentials:'same-origin',cache:'no-store',
     redirect:'error',signal:AbortSignal.timeout(15000)});
-  if (!response.ok) throw new Error('ACW request failed');
+  if (!response.ok) throw Object.assign(new Error('ACW request failed'), {status:response.status});
   return response.json();
 }
 
 async function enablePresenter() {
-  if (!workspace) return;
   try {
-    const me=await api('/admin/me');
-    if (!me.workspaces.some(w=>w.id===workspace) || !me.checks.includes('identity') ||
-        !['eudi_sandbox','simulator'].includes(me.provider)) return;
-    presenter={workspace,provider:me.provider,hooks:me.webhooks_enabled && workspace==='ws_default'};
-    if (!dialog.open && phase==='start') draw();
-  } catch { /* Signed-out visitors can still run the three simulations. */ }
+    access=await api('/showcase/access');
+    if (workspace) {
+      const me=await api('/admin/me');
+      if (me.workspaces.some(w=>w.id===workspace) && me.checks.includes('identity') &&
+          ['eudi_sandbox','simulator'].includes(me.provider)) {
+        presenter={workspace,provider:me.provider,hooks:me.webhooks_enabled && workspace==='ws_default'};
+      }
+    }
+  } catch { /* Visitors can always rehearse with synthetic data. */ }
+  if (!dialog.open && phase==='start') draw();
 }
 
-function handleStatus(status) {
+function handleStatus(result) {
+  const {status} = result;
+  if (result.provider!==(workspaceRun()?presenter.provider:'eudi_sandbox') || result.type!=='identity' ||
+      (!workspaceRun() && (result.scenario!==scene || result.id!==current.id))) throw new Error();
   if (status==='pending') return false;
   const passed = status===(sandbox()?'sandbox_verified':'simulated');
-  const end = ['expired','declined','failed','cancelled'].includes(status)?status:'failed';
-  conclude(passed?'done':end);
+  if (!passed) conclude(['expired','declined','failed','cancelled'].includes(status)?status:'failed');
+  else if (workspaceRun()) conclude('done');
+  else if (scene==='shop') {
+    if (typeof result.age_ok!=='boolean') conclude('failed');
+    else {
+      choice=result.age_ok?0:1;
+      conclude(result.age_ok?'shared':'blocked');
+    }
+  } else conclude(scene==='supplier'?'mandate':'shared');
   return true;
+}
+
+function failure(e) {
+  error=e.status || true;
+  if (!workspaceRun() && e.status===401) {
+    access.unlocked=false;
+    current=null;
+  }
 }
 
 async function poll(session) {
@@ -348,29 +412,30 @@ async function poll(session) {
   try {
     // The hosted view contains no wallet claim values. Never request the
     // operator's verification detail endpoint from the presentation screen.
-    const result=await api('/flow/view',{ticket:session.ticket});
+    const result=workspaceRun()?await api('/flow/view',{ticket:session.ticket}):
+      await api('/showcase/status',{id:session.id});
     if (session!==current || !dialog.open || busy) return;
-    if (result.provider!==presenter.provider || result.type!=='identity') throw new Error();
-    if (!handleStatus(result.status)) timer=setTimeout(()=>poll(session),2200);
-  } catch {
+    if (!handleStatus(result)) timer=setTimeout(()=>poll(session),2200);
+  } catch (e) {
     if (session!==current || !dialog.open || busy) return;
-    error=true;
+    failure(e);
     drawDialog();
   }
 }
 
 async function create() {
-  if (!presenter || scene!=='bank' || !live || busy) return;
+  if ((!workspaceRun() && !access.unlocked) || !live || busy) return;
   // Retry with the same key even when the creation response was lost.
-  current ??= {reference:'demo-bank-'+crypto.randomUUID()};
+  current ??= workspaceRun()?{reference:'demo-bank-'+crypto.randomUUID()}:{nonce:crypto.randomUUID()};
   busy=true;
   error=false;
   drawDialog();
   try {
-    const s=await api('/v1/verifications',{type:'identity',reference:current.reference},current.reference);
-    if (s.provider!==presenter.provider || s.type!=='identity' || s.reference!==current.reference ||
-        !/^vrf_[\w-]{24}$/.test(s.id)) throw new Error();
-    if (handleStatus(s.status)) return;
+    const s=workspaceRun()?await api('/v1/verifications',{type:'identity',reference:current.reference},current.reference):
+      await api('/showcase/start',{scenario:scene,nonce:current.nonce});
+    if ((workspaceRun() && s.reference!==current.reference) || !/^vrf_[\w-]{24}$/.test(s.id)) throw new Error();
+    current.id=s.id;
+    if (handleStatus(s)) return;
     const url=new URL(s.verification_url);
     const ticket=url.hash.slice(1);
     if (url.origin!==location.origin || url.pathname!=='/verify' || url.search || url.username || url.password ||
@@ -382,7 +447,7 @@ async function create() {
       if (!/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+=*$/.test(qr)) throw new Error();
       current.qr=qr;
     }
-  } catch { error=true; }
+  } catch (e) { failure(e); }
   finally { busy=false; }
   drawDialog();
   if (!error) poll(current);
@@ -395,10 +460,11 @@ async function closeWallet() {
     busy=true;
     drawDialog();
     try {
-      await api('/v1/verifications/'+current.id+'/cancel',{});
-      conclude('cancelled');
-    } catch {
-      error=true;
+      const result=workspaceRun()?await api('/v1/verifications/'+current.id+'/cancel',{}):
+        await api('/showcase/cancel',{id:current.id});
+      handleStatus(result);
+    } catch (e) {
+      failure(e);
     } finally { busy=false; }
     if (dialog.open) drawDialog();
   } else {
@@ -417,6 +483,10 @@ stage.addEventListener('click', event=>{
   if (action==='home') return show(null);
   if (action==='reset') return show(scene);
   if (action==='finish' && phase==='shared') return conclude('done');
+  if (action==='mandate' && phase==='mandate') {
+    choice=Number($('mandate').value);
+    return conclude(mandates[choice]>=order?'shared':'blocked');
+  }
   if (phase!=='start') return;
   if (action==='more' || action==='less') {
     quantity=Math.max(1,Math.min(6,quantity+(action==='more'?1:-1)));
@@ -439,6 +509,19 @@ $('bar').addEventListener('click',event=>{
   }
 });
 dialog.addEventListener('cancel',e=>{ e.preventDefault(); closeWallet(); });
+dialog.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if (busy || e.target.id!=='unlock') return;
+  const password=$('pass').value;
+  busy=true;
+  drawDialog();
+  try {
+    const result=await api('/showcase/unlock',{password});
+    access.unlocked=result.unlocked===true;
+    error=false;
+  } catch (e) { failure(e); }
+  finally { busy=false; drawDialog(); }
+});
 dialog.addEventListener('change',e=>{
   if (e.target.name!=='profile') return;
   choice=Number(e.target.value);

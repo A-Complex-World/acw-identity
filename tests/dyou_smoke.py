@@ -19,7 +19,8 @@ from eudi.prepare import fingerprint, objects, verify_jar
 
 
 def run(settings, app_port, wallet_port, *, test_response=None, expected="declined",
-        webkit=False, showcase=False):
+        webkit=False, showcase=False, guest=None, underage=False):
+    showcase = bool(showcase or guest)
     origin = settings["ACW_BASE_URL"]
     wallet = settings["EUDI_WALLET_ORIGIN"]
     # Preserve HTTPS browser cookie and origin semantics, but route only to local ports.
@@ -42,6 +43,8 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
                 headers["cookie"] = "; ".join(c["name"] + "=" + c["value"] for c in cookies)
         headers["host"] = urlsplit(origin).netloc
         reply = local(app_port, req.url[len(origin):], method=req.method, headers=headers, content=req.post_data_buffer)
+        if reply.status_code >= 400 and req.url.startswith(origin+"/flow/choose"):
+            print("Local wallet launch returned HTTP", reply.status_code)
         route.fulfill(status=reply.status_code, headers=dict(reply.headers), body=reply.content)
 
     health = local(app_port, "/healthz", method="GET").json()
@@ -60,7 +63,25 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         admin.goto(origin)
         admin.locator("#password").fill(settings["ACW_ADMIN_PASSWORD"])
         admin.get_by_role("button", name="Sign in").click()
-        if showcase:
+        if guest:
+            operator = admin
+            operator.locator("#demo-password").click()
+            operator.locator('[data-action="issue-demo"]').click()
+            operator.locator('[data-action="reveal"]').click()
+            password = operator.locator("#secret").text_content()
+            operator.get_by_role("button", name="Done", exact=True).click()
+            admin = browser.new_page(viewport={"width":1280,"height":800}, service_workers="block")
+            admin.route("**/*", intercept)
+            admin.goto(origin + "/showcase")
+            admin.locator(f'[data-action="{guest}"]').click()
+            admin.locator('[data-action="live"]').click()
+            expect(admin.locator("#qr")).to_have_count(0)
+            admin.locator("#pass").fill(password)
+            admin.locator("#unlock button").click()
+            admin.locator('[data-action="create"]').click()
+            qr = admin.locator("#qr")
+            handoff = admin.locator("dialog a")
+        elif showcase:
             expect(admin.locator("#showcase")).to_be_visible()
             admin.goto(origin + admin.locator("#showcase").get_attribute("href"))
             for action in ("bank", "live", "create"):
@@ -153,10 +174,27 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
             outcome = "Wallet-Test abgeschlossen" if expected == "verified" else heading
         expect(phone.locator("#outcome")).to_have_text(outcome,timeout=30000)
         if showcase:
+            if expected == "verified" and guest == "shop":
+                heading = "Altersgrenze nicht erreicht" if underage else "Alter bestätigt"
             expect(admin.locator("#stage h1")).to_have_text(heading, timeout=12000)
             expect(admin.locator("body")).not_to_contain_text("Mustermann")
-            expect(admin.locator(".reference")).to_have_count(int(expected == "verified"))
+            expect(admin.locator(".reference")).to_have_count(int(expected == "verified" and not guest))
             expect(handoff).to_have_count(0)
+            if guest and expected == "verified":
+                if guest == "supplier":
+                    admin.locator("#mandate").select_option("1")
+                    admin.locator('[data-action="mandate"]').click()
+                    expect(admin.locator("#stage h1")).to_have_text("Vollmacht reicht nicht aus")
+                elif guest == "shop" and underage:
+                    expect(admin.locator('[data-action="finish"]')).to_have_count(0)
+                else:
+                    admin.locator('[data-action="finish"]').click()
+                    expect(admin.locator("#stage h1")).to_have_text(
+                        "Bestellung eingegangen" if guest == "shop" else "Antrag in Prüfung")
+            if guest:
+                operator.locator("#demo-password").click()
+                operator.locator('[data-action="revoke-demo"]').click()
+                expect(operator.locator("#modal")).not_to_be_visible()
         else:
             expect(admin.locator("#detail .badge")).to_have_text(label,timeout=12000)
             if expected == "verified":
@@ -177,6 +215,8 @@ if __name__ == "__main__":
     parser.add_argument("wallet_port", type=int)
     parser.add_argument("--webkit", action="store_true", help="Run the same handoff in Playwright WebKit")
     parser.add_argument("--showcase", action="store_true", help="Start a bank demo from Customer demos")
+    parser.add_argument("--guest", choices=["bank","shop","supplier"],
+                        help="Issue a demo password and test a separate guest browser on this disposable stack")
     args = parser.parse_args()
     settings = dict(line.split("=",1) for line in args.settings.read_text().splitlines() if "=" in line)
-    run(settings, args.app_port, args.wallet_port, webkit=args.webkit, showcase=args.showcase)
+    run(settings, args.app_port, args.wallet_port, webkit=args.webkit, showcase=args.showcase, guest=args.guest)

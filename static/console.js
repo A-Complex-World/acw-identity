@@ -179,6 +179,7 @@ function setWorkspace(id) {
 async function start() {
   const data = await request('/admin/me');
   me = data;
+  $('#demo-password').hidden = !data.demo_passwords;
   setWorkspace(workspace?.id);
   $('#loading').hidden = $('#login').hidden = true;
   $('#app').hidden = false;
@@ -442,6 +443,31 @@ function keyConfirmation() {
     `Create a server key for <strong>${esc(workspace.name)}</strong>. You can view the full key only once.`}</p>
     ${actions(rotate ? 'Rotate key' : 'Generate key',rotate)}</form>`);
 }
+async function demoPassword(action) {
+  const current = dialogId;
+  const data = await request('/admin/demo-password', action ? {body:{action}} : {});
+  if (current !== dialogId || !me) return;
+  if (action === 'revoke') {
+    closeDialog();
+    return toast('Guest access revoked. Pending guest checks cancelled.');
+  }
+  const active = data.expires_at;
+  if (data.password) {
+    showDialog('Guest demo password', `
+      <p>Share <strong>${esc(location.origin)}/showcase</strong> and this password privately. It expires at ${date(active)}. You can only copy it now.</p>
+      <div class="secret-field"><code id="secret">••••••••••••••</code>
+        <button data-action="reveal" class="icon-button" aria-label="Show demo password">${icon('eye')}</button></div>
+      <div class="actions">${button('copy-key','copy','Copy password','secondary')}${button('close','','Done')}</div>`, 'key-reveal');
+    secret = data.password;
+    return;
+  }
+  showDialog('Demo password', `
+    <p>Guests can scan d-you sandbox codes in all three demos for two hours. They cannot open the console or see workspace data.</p>
+    ${active ? note('One password is active across this installation until ' + date(active) +
+      '. Replacing or revoking it signs guests out and cancels pending guest checks.') : ''}
+    <div class="actions">${active ? button('revoke-demo','','Revoke','danger') : button('close','','Cancel','secondary')}
+    ${button('issue-demo','key',active ? 'Replace password' : 'Create password')}</div>`);
+}
 function showKey(data) {
   const index = me.workspaces.findIndex(w => w.id === data.workspace.id);
   if (index >= 0) me.workspaces[index] = data.workspace;
@@ -672,6 +698,12 @@ document.addEventListener('click', async event => {
         break;
       case 'menu': menu(!$('#rail').classList.contains('open')); break;
       case 'new-session': newSession(); break;
+      case 'demo-password': menu(false); await demoPassword(); break;
+      case 'issue-demo': case 'revoke-demo':
+        el.disabled = true;
+        try { await demoPassword(el.dataset.action === 'issue-demo' ? 'issue' : 'revoke'); }
+        finally { el.disabled = false; }
+        break;
       case 'new-workspace': newWorkspace(); break;
       case 'refresh': loadSessions(true); break;
       case 'clear': $('#query').value = $('#status-filter').value = ''; renderRows(); break;
@@ -690,7 +722,8 @@ document.addEventListener('click', async event => {
         const reveal = $('#secret').textContent !== secret;
         $('#secret').textContent = reveal ? secret : '••••••••••••••••••••••••';
         el.innerHTML = icon(reveal ? 'hide' : 'eye');
-        el.setAttribute('aria-label', reveal ? 'Hide API key' : 'Show API key');
+        const label = secret.startsWith('acw_test_') ? 'API key' : 'demo password';
+        el.setAttribute('aria-label', (reveal ? 'Hide ' : 'Show ') + label);
         $('.feedback').replaceChildren();
         break;
       }

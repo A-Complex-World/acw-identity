@@ -24,7 +24,7 @@ class Assets(HTMLParser):
 
 class Frontend(unittest.TestCase):
     def test_self_contained_pages(self):
-        for name in ("index.html","holder.html","showcase.html"):
+        for name in ("index.html","holder.html","showcase.html","setup.html"):
             page=Assets()
             page.feed((STATIC/name).read_text())
             self.assertEqual(len(page.ids),len(set(page.ids)))
