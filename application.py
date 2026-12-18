@@ -118,6 +118,10 @@ def make_app():
     def console():
         return FileResponse(STATIC / "index.html")
 
+    @app.get("/showcase", include_in_schema=False)
+    def showcase():
+        return FileResponse(STATIC / "showcase.html")
+
     @app.get("/return", include_in_schema=False)
     @app.get("/verify", include_in_schema=False)
     def holder():

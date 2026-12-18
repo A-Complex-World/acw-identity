@@ -8,3 +8,5 @@ static/**
 !static/*.js
 !static/*.html
 !static/*.svg
+!static/manrope.woff2
+!static/manrope-license.txt

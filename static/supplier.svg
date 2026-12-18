@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 420">
+<defs>
+ <linearGradient id="sky" x2=".8" y2="1"><stop stop-color="#d5e7fc"/><stop offset="1" stop-color="#7eabed"/></linearGradient>
+ <pattern id="grid" width="100" height="58" patternUnits="userSpaceOnUse"><path d="M0 0L100 58M100 0L0 58" stroke="#fff" opacity=".27" fill="none"/></pattern>
+ <pattern id="ribs" width="14" height="90" patternUnits="userSpaceOnUse"><path d="M2 8H8V82H2Z" fill="#04173b" opacity=".19"/><path d="M9 8V82" stroke="#fff" opacity=".35" stroke-width="2"/></pattern>
+ <g id="container">
+  <g transform="skewY(-18)">
+   <rect width="260" height="90"/>
+   <rect width="260" height="90" fill="url(#ribs)"/>
+   <path d="M0 0H260V5H0Z" fill="#fff" opacity=".33"/>
+   <path d="M0 86H260V90H0Z" fill="#000821" opacity=".2"/>
+   <path d="M220 20H249M220 26H241M226 32H249" stroke="white" opacity=".7" stroke-width="2.8"/>
+   <path d="M13 68H39V77H13Z" fill="#f3d54e" opacity=".88"/>
+  </g>
+  <g transform="skewY(26)">
+   <path d="M-112 0H0V90H-112Z"/>
+   <path d="M-112 0H0V90H-112Z" fill="#051338" opacity=".33"/>
+   <path d="M-104 8H-8V82H-104ZM-56 8V82" fill="none" stroke="#000e2e" stroke-width="3" opacity=".42"/>
+   <path d="M-98 17H-65V74H-98ZM-48 17H-14V74H-48Z" fill="url(#ribs)" opacity=".8"/>
+   <path d="M-85 4V85M-65 4V85M-46 4V85M-26 4V85" stroke="#a2bbcc" stroke-width="3.5"/>
+   <path d="M-95 59H-65M-46 59H-16" stroke="#f3f5e3" stroke-width="2"/>
+  </g>
+  <path d="M0 0L260 -84.5L148 -139L-112 -54.5Z"/>
+  <path d="M0 0L260 -84.5L148 -139L-112 -54.5Z" fill="white" opacity=".38"/>
+  <g transform="matrix(1 -.325 1 .4877 -112 -54.5)">
+   <rect width="260" height="90" fill="url(#ribs)" opacity=".63"/>
+  </g>
+ </g>
+ <filter id="sh" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+</defs>
+<path d="M0 0H640V420H0Z" fill="url(#sky)"/>
+<path d="M0 0H640V420H0Z" fill="url(#grid)"/>
+<g transform="translate(203 239) scale(.87)">
+ <path d="M-128 36L172 -59L412 58L120 163Z" fill="#042855" opacity=".44" filter="url(#sh)"/>
+ <use xlink:href="#container" fill="#163363"/>
+ <use xlink:href="#container" x="125" y="61" fill="#2865d4"/>
+ <use xlink:href="#container" y="-94" fill="#ff803f"/>
+ <g transform="translate(30 -66) skewY(-18)" fill="white">
+  <path d="M0 0H24L12 10H0ZM0 14H12L24 24H0Z"/>
+  <text x="32" y="21" font-family="Helvetica, sans-serif" font-weight="bold" font-size="24" letter-spacing="2">KANT</text>
+ </g>
+</g>
+</svg>

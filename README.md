@@ -6,6 +6,12 @@ ACW Identity is a development application for testing customer onboarding with a
 
 **Use only synthetic test data.** There is no production provider. This code cannot authorize live customer onboarding.
 
+## Customer demos
+
+Open `/showcase` for three German demos with an English switch. Try a bank application, an 18+ checkout or a supplier mandate. Each simulation runs entirely in the browser. For the bank demo with a sandbox ID, sign in to a d-you installation and select **Customer demos** in the console.
+
+The [presenter guide](SHOWCASE.md) includes direct links, German talking points, unsuccessful examples and the steps for the d-you QR handoff.
+
 ## Start on your computer
 
 Extract into a private folder and run the following command there on macOS or Linux. Use a running Docker Desktop with Compose v2 or a Python 3.12 installation. The first run downloads dependencies.
@@ -78,7 +84,7 @@ python -m unittest discover -s tests -v
 (cd eudi && python -m unittest -v)
 ```
 
-An optional browser journey starts its own disposable simulator and exercises the console, mobile holder view and review. Use an environment with access to the matching browser binary.
+An optional browser journey starts its own disposable simulator and exercises the console, mobile holder view, review and bilingual customer demos. Use an environment with access to the matching browser binary.
 
 ```bash
 python -m pip install playwright

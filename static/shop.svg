@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 420">
+<defs>
+ <linearGradient id="back" x2="1" y2="1"><stop stop-color="#ffe3c3"/><stop offset="1" stop-color="#ef956e"/></linearGradient>
+ <linearGradient id="glass"><stop stop-color="#150f14"/><stop offset=".09" stop-color="#281519"/><stop offset=".2" stop-color="#56333a"/><stop offset=".38" stop-color="#291416"/><stop offset=".8" stop-color="#160f0f"/><stop offset=".95" stop-color="#35131c"/><stop offset="1" stop-color="#140f11"/></linearGradient>
+ <linearGradient id="seal"><stop stop-color="#842232"/><stop offset=".22" stop-color="#eb6958"/><stop offset=".47" stop-color="#b92534"/><stop offset=".85" stop-color="#690a23"/><stop offset="1" stop-color="#9d1c28"/></linearGradient>
+ <linearGradient id="paper"><stop stop-color="#d5b896"/><stop offset=".24" stop-color="#fff5da"/><stop offset=".56" stop-color="#ffefd1"/><stop offset="1" stop-color="#dfbb93"/></linearGradient>
+ <radialGradient id="berry" cx=".28" cy=".2" r=".83"><stop stop-color="#b56061"/><stop offset=".26" stop-color="#8f3346"/><stop offset=".8" stop-color="#520c29"/><stop offset="1" stop-color="#410b21"/></radialGradient>
+ <filter id="sh" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="13"/></filter>
+ <path id="bottle" d="M-21 -178H21V-75C21 -54 53 -51 53 -19V169Q53 182 40 182H-40Q-53 182 -53 169V-19C-53 -51 -21 -54 -21 -75Z"/>
+ <g id="grape"><circle cy="6" cx="4" r="20" fill="#69132c" opacity=".23"/><circle r="20" fill="url(#berry)"/><path d="M-12 -7Q-9 -14 -2 -14" stroke="#fdc4aa" stroke-linecap="round" stroke-width="2.7" fill="none" opacity=".44"/></g>
+</defs>
+<path d="M0 0H640V420H0Z" fill="url(#back)"/>
+<circle cx="300" cy="210" r="162" fill="#ffefc3" opacity=".57"/>
+<path d="M0 347L640 208V420H0Z" fill="#fcaf80" opacity=".69"/>
+<g transform="translate(296 201) rotate(26) scale(1.02)">
+ <use xlink:href="#bottle" transform="translate(30 12) skewX(-5)" filter="url(#sh)" fill="#6c2523" opacity=".52"/>
+ <use xlink:href="#bottle" fill="url(#glass)"/>
+ <path d="M-13 -110V-75C-13 -46 -37 -52 -37 -14V158" fill="none" stroke="#ffe8d9" stroke-width="5" opacity=".15" stroke-linecap="round"/>
+ <path d="M-21 -114H21V-176Q21 -181 16 -181H-16Q-21 -181 -21 -176Z" fill="url(#seal)"/>
+ <rect x="-23" y="-177" width="46" height="13" rx="4" fill="url(#seal)" stroke="#64142a" stroke-width=".7"/>
+ <path d="M-21 -121H21M-21 -125H21" stroke="#fdd096" stroke-width="1.2"/>
+ <rect x="-53" y="12" width="106" height="125" fill="url(#paper)"/>
+ <g text-anchor="middle" fill="#5f192d" font-family="Georgia, serif">
+  <text y="46" font-size="26" letter-spacing="-1">Weitrot</text>
+  <circle cy="79" r="21" fill="#c83031"/>
+  <path d="M-25 79Q-5 72 22 92M-22 87Q2 81 20 101M-14 95Q-4 93 9 102" stroke="#fff0d4" fill="none" stroke-width="3"/>
+  <text y="119" font-size="9" letter-spacing="2">PFALZ · 2022</text>
+ </g>
+ <path d="M-44 174Q0 177 44 174" fill="none" stroke="#805050" opacity=".4" stroke-width="3"/>
+</g>
+<g transform="translate(434 274) rotate(12)">
+ <ellipse cy="48" rx="74" ry="48" fill="#762032" opacity=".42" filter="url(#sh)"/>
+ <path d="M-19 6Q-10 -52 63 -57M3 -33L38 -15" fill="none" stroke="#704726" stroke-width="5" stroke-linecap="round"/>
+ <path d="M32 -46Q62 -108 117 -90Q87 -34 32 -46" fill="#484c23"/>
+ <path d="M34 -48L106 -86" stroke="#c4b763" stroke-width="1.5"/>
+ <use xlink:href="#grape" x="-37" y="5"/><use xlink:href="#grape" x="27" y="-6"/><use xlink:href="#grape" x="53" y="21"/>
+ <use xlink:href="#grape" x="-45" y="39"/><use xlink:href="#grape" x="-22" y="66"/><use xlink:href="#grape" x="15" y="55"/>
+ <use xlink:href="#grape" x="-8" y="87"/><use xlink:href="#grape" x="24" y="20"/><use xlink:href="#grape" x="-8" y="-6"/><use xlink:href="#grape" x="-15" y="31"/>
+</g>
+<use xlink:href="#grape" x="125" y="310"/>
+</svg>

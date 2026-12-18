@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 420">
+<defs>
+ <linearGradient id="ground" x2="0.9" y2="1"><stop stop-color="#d4f7e5"/><stop offset="1" stop-color="#64beac"/></linearGradient>
+ <linearGradient id="lime" x2="0.75" y2="1"><stop stop-color="#eaff9b"/><stop offset="1" stop-color="#b2ed68"/></linearGradient>
+ <linearGradient id="dark" x2=".95" y2=".6"><stop stop-color="#19584f"/><stop offset=".46" stop-color="#0b413a"/><stop offset="1" stop-color="#042b28"/></linearGradient>
+ <linearGradient id="chip" x2="1" y2="0.8"><stop stop-color="#a88d5a"/><stop offset=".32" stop-color="#ffeab8"/><stop offset=".6" stop-color="#dfbd79"/><stop offset="1" stop-color="#fff5d5"/></linearGradient>
+ <clipPath id="card"><rect width="342" height="216" rx="18"/></clipPath>
+ <filter id="sh" x="-60%" y="-70%" width="220%" height="250%"><feGaussianBlur stdDeviation="16"/></filter>
+ <path id="line" d="M-50 237Q96 256 146 169T311 60T403 -20"/>
+ <g id="wave"><use xlink:href="#line"/><use xlink:href="#line" y="6"/><use xlink:href="#line" y="12"/><use xlink:href="#line" y="18"/><use xlink:href="#line" y="24"/><use xlink:href="#line" y="30"/></g>
+</defs>
+<path fill="url(#ground)" d="M0 0h640v420H0z"/>
+<g fill="none" stroke="#f4fff4" opacity=".29"><circle cx="309" cy="228" r="189"/><circle cx="309" cy="228" r="252"/><circle cx="309" cy="228" r="317"/></g>
+<g transform="translate(201 40) rotate(13)">
+ <rect x="14" y="25" width="337" height="212" rx="19" filter="url(#sh)" fill="#024039" opacity=".43"/>
+ <rect y="3" width="342" height="216" rx="18" fill="#789c3c"/>
+ <rect width="342" height="216" rx="18" fill="url(#lime)" stroke="#efffc7"/>
+ <g fill="#183c33"><circle cx="279" cy="36" r="14"/><circle cx="294" cy="36" r="14" opacity=".55"/></g>
+</g>
+<g transform="translate(122 153) rotate(-12)">
+ <rect x="-2" y="34" width="350" height="211" rx="20" filter="url(#sh)" fill="#033332" opacity=".57"/>
+ <rect y="4" width="342" height="216" rx="18" fill="#00221d"/>
+ <rect width="342" height="216" rx="18" fill="url(#dark)" stroke="#4e8a7b"/>
+ <g clip-path="url(#card)" stroke="#bafc91" stroke-width="1.15" opacity=".52" fill="none">
+  <use xlink:href="#wave" y="-55"/><use xlink:href="#wave" y="-19"/><use xlink:href="#wave" y="17"/><use xlink:href="#wave" y="53"/><use xlink:href="#wave" y="89"/><use xlink:href="#wave" y="125"/>
+ </g>
+ <path d="M25 51V24h8l14 16V24h8v27h-8L33 35v16z" fill="#c6ff83"/>
+ <text x="64" y="46" font-family="Helvetica, sans-serif" font-weight="bold" font-size="24" letter-spacing="-1" fill="#fff">Nordufer</text>
+ <text x="316" y="43" text-anchor="end" fill="#beecdb" font-family="monospace" font-size="13" letter-spacing="2">DEBIT</text>
+ <g transform="translate(28 88)" stroke="#997e50" stroke-width="1.2">
+  <rect width="47" height="36" rx="7" fill="url(#chip)"/>
+  <path d="M0 11H15L20 6V0M0 25H15L20 30V36M15 11V25M47 11H32L27 6V0M47 25H32L27 30V36M32 11V25" fill="none"/>
+ </g>
+ <path d="M89 101q4 5 0 10m5 -14q7 9 0 18m5 -22q9 13 0 26" stroke="#d4f9ea" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+ <g fill="#fff" font-size="16" font-family="monospace" letter-spacing="2">
+  <text x="27" y="184">••••  2840</text>
+  <circle cx="278" cy="174" r="17" fill="#c7ff87"/><circle cx="299" cy="174" r="17" fill="#89cda0" opacity=".85"/>
+ </g>
+</g>
+</svg>

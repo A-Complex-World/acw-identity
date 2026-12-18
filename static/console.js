@@ -174,6 +174,7 @@ function setWorkspace(id) {
   $('#workspace-avatar').textContent = workspace.name.slice(0, 2).toUpperCase();
   $('#current-name').textContent = workspace.name;
   $('#provider').textContent = providerLabel(me.provider);
+  $('#showcase').href = '/showcase#workspace=' + encodeURIComponent(workspace.id);
 }
 async function start() {
   const data = await request('/admin/me');

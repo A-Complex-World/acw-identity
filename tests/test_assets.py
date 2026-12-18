@@ -3,6 +3,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 import re
 import unittest
+from xml.etree import ElementTree
 
 STATIC=Path(__file__).resolve().parents[1]/"static"
 
@@ -23,7 +24,7 @@ class Assets(HTMLParser):
 
 class Frontend(unittest.TestCase):
     def test_self_contained_pages(self):
-        for name in ("index.html","holder.html"):
+        for name in ("index.html","holder.html","showcase.html"):
             page=Assets()
             page.feed((STATIC/name).read_text())
             self.assertEqual(len(page.ids),len(set(page.ids)))
@@ -40,6 +41,14 @@ class Frontend(unittest.TestCase):
             if name=="holder.html":
                 required=set(re.findall(r"(?:byId|set)\('([a-z]+)'",(STATIC/"holder.js").read_text()))
                 self.assertTrue(required.issubset(set(page.ids)))
+
+    def test_showcase_assets(self):
+        for name in ("bank", "shop", "supplier", "acwcube"):
+            svg = ElementTree.parse(STATIC / (name + ".svg")).getroot()
+            self.assertEqual(svg.tag, "{http://www.w3.org/2000/svg}svg")
+            self.assertIn("viewBox", svg.attrib)
+        self.assertEqual((STATIC / "manrope.woff2").read_bytes()[:4], b"wOF2")
+        self.assertIn("SIL OPEN FONT LICENSE", (STATIC / "manrope-license.txt").read_text())
 
     def test_console_components(self):
         css=(STATIC/"console.css").read_text()

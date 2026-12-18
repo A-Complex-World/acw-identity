@@ -18,7 +18,8 @@ import zxingcpp
 from eudi.prepare import fingerprint, objects, verify_jar
 
 
-def run(settings, app_port, wallet_port, *, test_response=None, expected="declined", webkit=False):
+def run(settings, app_port, wallet_port, *, test_response=None, expected="declined",
+        webkit=False, showcase=False):
     origin = settings["ACW_BASE_URL"]
     wallet = settings["EUDI_WALLET_ORIGIN"]
     # Preserve HTTPS browser cookie and origin semantics, but route only to local ports.
@@ -31,7 +32,8 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         req = route.request
         if not req.url.startswith(origin+"/"):
             return route.abort()
-        headers = {k:v for k,v in req.all_headers().items() if k in ("content-type", "cookie", "origin", "x-workspace-id")}
+        headers = {k:v for k,v in req.all_headers().items()
+                   if k in ("content-type", "cookie", "origin", "x-workspace-id", "idempotency-key")}
         # WebKit intercepts before it attaches cookies. Use this page's
         # URL-scoped cookie jar for the local proxy in that case.
         if webkit and "cookie" not in headers:
@@ -58,25 +60,37 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         admin.goto(origin)
         admin.locator("#password").fill(settings["ACW_ADMIN_PASSWORD"])
         admin.get_by_role("button", name="Sign in").click()
-        admin.get_by_role("button", name="New session").click()
-        expect(admin.locator('#new-session input[name="type"]')).to_have_count(1)
-        admin.get_by_role("button", name="Create session").click()
-        qr = admin.locator("#phone-qr")
+        if showcase:
+            expect(admin.locator("#showcase")).to_be_visible()
+            admin.goto(origin + admin.locator("#showcase").get_attribute("href"))
+            for action in ("bank", "live", "create"):
+                admin.locator(f'[data-action="{action}"]').click()
+            qr = admin.locator("#qr")
+            handoff = admin.locator("dialog a")
+        else:
+            admin.get_by_role("button", name="New session").click()
+            expect(admin.locator('#new-session input[name="type"]')).to_have_count(1)
+            admin.get_by_role("button", name="Create session").click()
+            qr = admin.locator("#phone-qr")
+            handoff = admin.get_by_role("link", name="Open link")
         expect(qr).to_be_visible()
         link = zxingcpp.read_barcode(Image.open(BytesIO(qr.screenshot()))).text
-        assert link.startswith(origin+"/verify#") and link == admin.get_by_role("link", name="Open link").get_attribute("href")
+        prefix = "/verify?lang=de#" if showcase else "/verify#"
+        assert link.startswith(origin + prefix) and link == handoff.get_attribute("href")
         print("Decoded desktop QR and confirmed hosted handoff.")
         phone = browser.new_page(viewport={"width":390,"height":844}, service_workers="block",
                                  is_mobile=True, has_touch=True)
         phone.route("**/*", intercept)
         phone.goto(link)
-        expect(phone.locator("#heading")).to_have_text("Confirm your identity")
+        expect(phone.locator("#heading")).to_have_text("Identität bestätigen" if showcase else "Confirm your identity")
         assert phone.url == origin+"/verify"
-        expect(phone.locator("#fields")).to_contain_text("Date of birth")
-        expect(phone.locator("#note")).to_contain_text("Camera app")
-        phone.get_by_role("button", name="Continue on this phone").tap()
+        expect(phone.locator("#fields")).to_contain_text("Geburtsdatum" if showcase else "Date of birth")
+        expect(phone.locator("#note")).to_contain_text("Kamera-App" if showcase else "Camera app")
+        assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        proceed = "Auf diesem Gerät fortfahren" if showcase else "Continue on this phone"
+        phone.get_by_role("button", name=proceed).tap()
         expect(phone.locator("#wallet")).to_be_visible(timeout=12000)
-        primary = phone.get_by_role("link", name="Open d-you", exact=True)
+        primary = phone.get_by_role("link", name="d-you öffnen" if showcase else "Open d-you", exact=True)
         deep = urlsplit(primary.get_attribute("href"))
         assert deep.scheme == "openid4vp"
         alternate = phone.locator("#alternate")
@@ -133,15 +147,26 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         outcome, label = {"declined":("Request declined","Declined"),
                           "verified":("Wallet test complete","Sandbox verified"),
                           "failed":("Check unsuccessful","Failed")}[expected]
+        if showcase:
+            heading = {"verified":"Testausweis bestätigt", "declined":"Freigabe abgelehnt",
+                       "failed":"Prüfung fehlgeschlagen"}[expected]
+            outcome = "Wallet-Test abgeschlossen" if expected == "verified" else heading
         expect(phone.locator("#outcome")).to_have_text(outcome,timeout=30000)
-        expect(admin.locator("#detail .badge")).to_have_text(label,timeout=12000)
-        if expected == "verified":
-            expect(admin.locator("#claims-data")).to_contain_text("Mustermann")
-            expect(admin.locator("#review-panel")).to_contain_text("Needs review")
+        if showcase:
+            expect(admin.locator("#stage h1")).to_have_text(heading, timeout=12000)
+            expect(admin.locator("body")).not_to_contain_text("Mustermann")
+            expect(admin.locator(".reference")).to_have_count(int(expected == "verified"))
+            expect(handoff).to_have_count(0)
         else:
-            expect(admin.locator("#claims-data")).to_have_count(0)
+            expect(admin.locator("#detail .badge")).to_have_text(label,timeout=12000)
+            if expected == "verified":
+                expect(admin.locator("#claims-data")).to_contain_text("Mustermann")
+                expect(admin.locator("#review-panel")).to_contain_text("Needs review")
+            else:
+                expect(admin.locator("#claims-data")).to_have_count(0)
         expect(qr).to_have_count(0)
-        print(f"Encrypted response ({expected}), same-browser callback and console refresh passed.")
+        screen = "showcase" if showcase else "console"
+        print(f"Encrypted response ({expected}), same-browser callback and {screen} refresh passed.")
         browser.close()
 
 
@@ -151,6 +176,7 @@ if __name__ == "__main__":
     parser.add_argument("app_port", type=int)
     parser.add_argument("wallet_port", type=int)
     parser.add_argument("--webkit", action="store_true", help="Run the same handoff in Playwright WebKit")
+    parser.add_argument("--showcase", action="store_true", help="Start a bank demo from Customer demos")
     args = parser.parse_args()
     settings = dict(line.split("=",1) for line in args.settings.read_text().splitlines() if "=" in line)
-    run(settings, args.app_port, args.wallet_port, webkit=args.webkit)
+    run(settings, args.app_port, args.wallet_port, webkit=args.webkit, showcase=args.showcase)

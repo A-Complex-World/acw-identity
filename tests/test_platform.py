@@ -87,7 +87,8 @@ class Platform(Base):
         client=self.guest
         self.assertEqual(client.get("/healthz",headers={"Host":"127.0.0.1:8000"}).status_code,200)
         self.assertEqual(client.get("/",headers={"Host":"other.example"}).status_code,400)
-        for path in ("/","/verify","/return","/static/holder.js","/static/console.css","/static/review.js","/openapi.json"):
+        for path in ("/","/verify","/return","/static/holder.js","/static/console.css","/static/review.js",
+                     "/showcase","/static/showcase.js","/static/manrope.woff2","/openapi.json"):
             response=client.get(path)
             self.assertEqual(response.status_code,200,path)
             self.assertIn("frame-ancestors 'none'",response.headers["content-security-policy"])
@@ -223,6 +224,26 @@ class Sandbox(Base):
         self.assertEqual(self.detail()["result"]["claims"]["given_name"],"Ada")
         self.assertEqual(self.guest.post("/flow/pickup",json=body).status_code,409)
         self.assertIn("?response_code="+body["code"],self.server.calls[1][1])
+
+    def test_demo_language_is_bound_to_the_wallet_session(self):
+        self.start()
+        request = {"ticket":self.ticket,"language":"de"}
+        with patch("flow.qr_data", return_value="image") as qr:
+            self.guest.post("/flow/qr",json=request).raise_for_status()
+            qr.assert_called_once_with(HOST + "/verify?lang=de#" + self.ticket)
+        invalid = dict(request,language="de&next=other")
+        self.assertEqual(self.guest.post("/flow/qr",json=invalid).status_code,422)
+        self.assertEqual(self.guest.post("/flow/choose",json=dict(invalid,action="wallet")).status_code,422)
+        self.server.replies = [(200,INIT),(200,_vp()),(200,PID)]
+        self.guest.post("/flow/choose",json=dict(request,action="wallet")).raise_for_status()
+        redirect = json.loads(self.server.calls[-1][3])["wallet_response_redirect_uri_template"]
+        self.assertTrue(redirect.startswith(HOST+"/return#"))
+        body = {"state":redirect.split("#")[1].split(".")[0],"code":"S"*32}
+        self.assertEqual(self.browser().post("/flow/pickup",json=body).status_code,403)
+        result = self.guest.post("/flow/pickup",json=body).json()
+        self.assertEqual(result["language"],"de")
+        self.assertEqual(result["status"],"sandbox_verified")
+        self.assertNotIn("claims",result)
 
     def test_registered_name_only(self):
         self.env["EUDI_PROFILE"] = "pid_name"

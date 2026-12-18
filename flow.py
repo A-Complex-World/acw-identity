@@ -25,7 +25,11 @@ class Ticket(Strict):
     ticket: str = Field(pattern=r"^vrf_[a-zA-Z0-9_-]{24}\.[a-f0-9]{64}$")
 
 
-class Choose(Ticket):
+class LocalizedTicket(Ticket):
+    language: Literal["de", "en"] = "en"
+
+
+class Choose(LocalizedTicket):
     action: Literal["simulate","decline","wallet"]
 
 
@@ -38,6 +42,7 @@ class Pickup(Strict):
 class Binding:
     state: str
     browser_hash: str
+    language: str = "en"
     tx: object = None
     busy: bool = True
     attempts: int = 0
@@ -87,13 +92,14 @@ def router(store, verifier):
             return public_view(row)
 
     @api.post("/qr")
-    def qr(body: Ticket):
+    def qr(body: LocalizedTicket):
         with store.write() as db:
             row = lookup(db, store.verify_ticket(body.ticket))
             if row["provider"] != "eudi_sandbox":
                 raise HTTPException(409, "This link uses the simulator.")
         # Transfer the hosted page; the phone starts a new same-device request.
-        return {"qr":qr_data(store.base_url + "/verify#" + body.ticket)}
+        path = "/verify?lang=de#" if body.language == "de" else "/verify#"
+        return {"qr":qr_data(store.base_url + path + body.ticket)}
 
     @api.post("/choose")
     def choose(body: Choose, response: Response):
@@ -110,7 +116,7 @@ def router(store, verifier):
                 raise HTTPException(409, "Wallet already opened. Return in the original browser or start a new session.")
             state = sid+"_"+secrets.token_urlsafe(24)
             browser = secrets.token_urlsafe(32)
-            binding = Binding(state, digest(browser))
+            binding = Binding(state, digest(browser), language=body.language)
             store.transactions[sid] = binding
         try:
             tx = verifier.start(PROFILES[row["kind"]], store.base_url + "/return#" + state + ".{RESPONSE_CODE}")
@@ -155,7 +161,7 @@ def router(store, verifier):
             row = lookup(db, sid)
             if status == "pending" and binding.attempts < 5:
                 binding.busy = False
-                return public_view(row)
+                return {**public_view(row), "language":binding.language}
             response.delete_cookie(cookie, secure=True, httponly=True, samesite="lax")
             if status == "pending":
                 status = "failed"
@@ -163,6 +169,6 @@ def router(store, verifier):
             if status == "failed":
                 # Never log identifiers, callback data, verifier payloads or exceptions.
                 logging.getLogger(__name__).warning("EUDI verification failed at %s", step or "unknown")
-            return public_view(store.finish(db, row, status, claims))
+            return {**public_view(store.finish(db, row, status, claims)), "language":binding.language}
 
     return api
