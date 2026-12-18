@@ -138,7 +138,7 @@ class VerifierTests(unittest.TestCase):
             paths = [c["path"] for c in body["dcql_query"]["credentials"][0]["claims"]]
             self.assertEqual(paths,[["given_name"],["family_name"],["birthdate"],["address","street_address"],
                                     ["address","postal_code"],["address","locality"],["address","country"],
-                                    ["nationalities"],["place_of_birth","locality"]])
+                                    ["nationalities",None],["place_of_birth","locality"]])
             bank.start(CLAIMS)
             self.assertEqual(request.call_args.kwargs["body"]["intended_use_id"],"id-1")
 
@@ -177,6 +177,8 @@ class VerifierTests(unittest.TestCase):
             self.assertIn(["age_equal_or_over","13"],paths)
             self.assertIn(["raw_eid_birth_date"],paths)
             self.assertIn(["address","region"],paths)
+            self.assertIn(["nationalities",None],paths)
+            self.assertNotIn(["nationalities"],paths)
             self.assertEqual(len(paths),23)
             verifier.start(BANK_CLAIMS)
             self.assertEqual(request.call_args.kwargs["body"]["intended_use_id"],"acw_bank")
@@ -194,6 +196,13 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(len(outcome.claims),23)
         self.assertIs(outcome.claims["age_over_18"],False)
         self.assertEqual(outcome.claims["region"],"")
+        self.assertEqual(outcome.claims["nationalities"],["DE"])
+        for value in ([], None, ["DE", {"...":"undisclosed"}], "DE", ["de"], ["DEU"]):
+            with self.subTest(nationalities=value):
+                result = verify(nationalities=value)
+                self.assertEqual(result.status,"failed")
+                self.assertEqual(result.step,"nationalities_empty" if value == [] else "nationalities")
+                self.assertFalse(result.claims)
         self.assertEqual(_filter(payload,["age_over_18"],PID["vct"]).status,"failed")
         for invalid in (dict(title=None),dict(age_equal_or_over={**payload["age_equal_or_over"],"18":0}),
                         dict(birth_name=["bad"]),dict(raw_eid_birth_date="unknown"),

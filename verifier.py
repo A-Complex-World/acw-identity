@@ -41,6 +41,9 @@ _PATHS = {
     **{name:[name] for name in _OVERVIEW_FIELDS},
     **_AGE_PATHS,
 }
+# German PID nationality entries are selectively disclosed inside an SD array.
+# DCQL needs the all-elements selector, while the verified JSON is read at the parent.
+_DCQL_PATHS = {**_PATHS, "nationalities": ["nationalities", None]}
 _MAX_BYTES = 256 * 1024
 _TRUST_STEPS = frozenset({
     "issuer_format", "issuer_certificate", "issuer_signature", "issuer_validity", "issuer_profile",
@@ -56,7 +59,7 @@ _FAILURE_STEPS = _TRUST_STEPS.union(_PATHS, {
     "presentation_format", "issuer_header", "issuer_encoding", "issuer_pin", "trust_service",
     "trust_rejected", "credential_metadata", "age_threshold", "birthdate", "name", "response_code",
     "wallet_error", "presentation_query", "presentation_count", "credential_validation",
-    "verifier_response", "response_timeout", "claim_set",
+    "verifier_response", "response_timeout", "claim_set", "nationalities_empty",
 })
 
 
@@ -217,6 +220,8 @@ def _filter(payload: dict, claims, vct: str) -> Outcome:
             selected[name] = ""
             continue
         elif name == "nationalities":
+            if value == []:
+                return Outcome("failed", step="nationalities_empty")
             if (not isinstance(value, list) or not 1 <= len(value) <= 16
                     or not all(isinstance(v, str) and re.fullmatch("[A-Z]{2}", v) for v in value)):
                 return Outcome("failed", step="nationalities")
@@ -337,7 +342,7 @@ class Verifier:
                 "format": "dc+sd-jwt",
                 "meta": {"vct_values": [self._vct]},
                 "require_cryptographic_holder_binding": True,
-                "claims": [{"path": _PATHS[name]} for name in claims],
+                "claims": [{"path": _DCQL_PATHS[name]} for name in claims],
             }]},
         }
         if redirect_uri_template is not None:

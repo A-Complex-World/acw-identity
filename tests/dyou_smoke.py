@@ -233,6 +233,8 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
                 expect(admin.locator(".pid-fields .threshold.no")).to_have_text("Nein")
                 expect(admin.locator(".pid-fields")).to_contain_text("04103")
                 expect(admin.locator(".pid-fields")).to_contain_text("Müller")
+                nationality = admin.locator(".pid-fields dl > div").filter(has_text="Staatsangehörigkeit")
+                expect(nationality.locator("dd")).to_have_text("DE")
                 admin.locator('[data-action="privacy"]').click()
                 expect(admin.locator(".pid-result")).not_to_contain_text("Müller")
             else:

@@ -215,7 +215,10 @@ def verify_jar(compact, access, registration_jws, wallet):
           and credentials[0].get("meta", {}).get("vct_values") == ["urn:eudi:pid:de:1"],
           "Unexpected PID query.")
     paths = [claim["path"] for claim in credentials[0]["claims"]]
-    check(sorted(paths) == PROFILES[registered_profile(registration_jws)],
+    # The Hub registers the array. Only this field needs a DCQL element selector.
+    registered = PROFILES[registered_profile(registration_jws)]
+    expected = [["nationalities", None] if p == ["nationalities"] else p for p in registered]
+    check(len(paths) == len(expected) and all(p in paths for p in expected),
           "PID query differs from registered fields.")
 
 def matching_key(path, access):

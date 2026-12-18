@@ -49,6 +49,8 @@ Add **only** `ACW_BANK_REGISTRATION_JWS` with the new compact JWT as a single li
 
 Both QR options work for **Antrag mit d-you ausfüllen**. A full request requires every registered field. Only a fresh, explicit basic request uses the old certificate. Ordinary KYC checks, age checks and supplier checks keep their existing request and never ask for the extra fields. See the [presenter guide](../SHOWCASE.md) for what appears on screen.
 
+For both the extended bank application and the overview, keep `nationalities` as a single line in the Hub. The [German PID issuer](https://demo.pid-provider.bundesdruckerei.de/credential-claims) makes the array and its entries separately disclosable. ACW requests `["nationalities", null]` in the signed [OpenID4VP query](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#section-7) to select every entry. A wallet that shares only the array may return an empty list. ACW rejects this with the internal diagnostic `nationalities_empty`. The app never infers citizenship from the address or issuing country.
+
 ## Optional test ID overview
 
 The fourth demo at `/showcase#demo=overview` displays the 23 individual attributes advertised by the [German sandbox issuer](https://preprod.pid-provider.bundesdruckerei.de/.well-known/openid-credential-issuer) for `pid-sd-jwt_4`. The two grouping nodes are excluded. Check the [issuer's field descriptions](https://demo.pid-provider.bundesdruckerei.de/credential-claims) when changing versions. Use a dedicated test-only request that explicitly describes displaying the full contents on the initiating screen. Register the German PID with one path per line.

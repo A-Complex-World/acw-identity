@@ -189,6 +189,25 @@ class OfflineChecks(unittest.TestCase):
             prepare.verify_jar(signed(self.key, self.header, self.payload),
                                self.access, self.reg, self.wallet)
 
+    def test_signed_query_selects_nationality_entries_within_registered_scope(self):
+        credential = self.payload["dcql_query"]["credentials"][0]
+        for profile in ("bank", "overview"):
+            registered = prepare.PROFILES[profile]
+            reg = signed(self.key, {"alg":"ES256"}, {"credentials":[{
+                "format":credential["format"], "meta":credential["meta"],
+                "claim":[{"path":p} for p in registered]}]})
+            self.payload["verifier_info"][0]["data"] = reg
+            others = [{"path":p} for p in registered if p != ["nationalities"]]
+            def verify(path):
+                credential["claims"] = [{"path":path}, *others]
+                prepare.verify_jar(signed(self.key, self.header, self.payload),
+                                   self.access, reg, self.wallet)
+            verify(["nationalities",None])
+            for path in (["nationalities"], ["nationalities","null"], ["nationalities",0],
+                         ["address",None], ["address","country"]):
+                with self.subTest(profile=profile, path=path), self.assertRaisesRegex(ValueError, "registered fields"):
+                    verify(path)
+
     def test_signed_request(self):
         def verify(key):
             prepare.verify_jar(signed(key, self.header, self.payload), self.access, self.reg, self.wallet)
