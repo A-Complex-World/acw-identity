@@ -33,6 +33,7 @@ const labels = {given_name:t('First name','Vorname'),family_name:t('Last name','
 const outcomes = {
   simulated:['Simulation complete','You shared sample data with the ACW test console. No real identity was checked.'],
   sandbox_verified:['Wallet test complete','The sandbox accepted the requested test credentials. You can close this page.'],
+  sandbox_partial:['Some details were shared','Your test ID was verified. The demo shows the available fields on the original screen.'],
   cancelled:['Session cancelled','The operator cancelled this request. You can close this page.'],
   declined:['Request declined','This session is closed. You can close this page.'],
   failed:['Check unsuccessful','The test could not be completed. Ask for a new session.'],
@@ -41,6 +42,7 @@ const outcomes = {
 const outcomesDE = {
   simulated:['Simulation abgeschlossen','Sie haben Beispieldaten mit der ACW-Testkonsole geteilt. Es wurde keine echte Identität geprüft.'],
   sandbox_verified:['Wallet-Test abgeschlossen','Der Testausweis wurde bestätigt. Sie können diese Seite schließen.'],
+  sandbox_partial:['Daten teilweise übermittelt','Der Testausweis wurde geprüft. Die verfügbaren Angaben sehen Sie auf dem ursprünglichen Bildschirm.'],
   cancelled:['Sitzung abgebrochen','Der Anbieter hat die Anfrage abgebrochen. Sie können diese Seite schließen.'],
   declined:['Freigabe abgelehnt','Die Sitzung ist beendet. Sie können diese Seite schließen.'],
   failed:['Prüfung fehlgeschlagen','Der Test konnte nicht abgeschlossen werden. Bitte fordern Sie eine neue Sitzung an.'],
@@ -149,13 +151,13 @@ async function openSession(){
       'Verwenden Sie Ihren Standardbrowser. Falls Sie den iPhone-Codescanner benutzt haben, scannen Sie erneut mit der Kamera-App. Der Anbieter kann die Testdaten fünf Minuten lang einsehen.'));
   if(info.scenario) {
     const purpose = {
-      overview:t('All 23 test fields will be displayed for two minutes on the screen that started this request. Only approve your own test.',
-        'Alle 23 Testfelder erscheinen für zwei Minuten auf dem Bildschirm, auf dem die Anfrage gestartet wurde. Bestätigen Sie nur Ihre eigene Testanfrage.'),
+      overview:t('ACW requests all 23 test fields. Shared details appear for two minutes on the original screen. Only approve your own test.',
+        'ACW fragt alle 23 Testfelder an. Die übermittelten Daten erscheinen für zwei Minuten auf dem ursprünglichen Bildschirm. Bestätigen Sie nur Ihre eigene Testanfrage.'),
       bank:t('Confirm your test identity for a sample bank application.', 'Bestätigen Sie Ihre Testidentität für einen fiktiven Kontoantrag.'),
       prefill:t('Your test name and birth date will appear on the screen that started the bank application. Only approve your own request.',
         'Ihr Testname und Ihr Geburtsdatum erscheinen auf dem Bildschirm, auf dem Sie den Kontoantrag gestartet haben. Bestätigen Sie nur Ihre eigene Anfrage.'),
-      prefill_full:t('All test details below will appear on the screen that started the bank application. Only approve your own request.',
-        'Alle folgenden Testdaten erscheinen auf dem Bildschirm, auf dem Sie den Kontoantrag gestartet haben. Bestätigen Sie nur Ihre eigene Anfrage.'),
+      prefill_full:t('Shared test details will appear on the screen that started the bank application. Only approve your own request.',
+        'Die übermittelten Testdaten erscheinen auf dem Bildschirm, auf dem Sie den Kontoantrag gestartet haben. Bestätigen Sie nur Ihre eigene Anfrage.'),
       shop:t('ACW checks the test birth date. The shop receives only the 18+ result.',
         'ACW prüft das Geburtsdatum des Testausweises. Der Shop erhält nur das Ergebnis für 18+.'),
       supplier:t('Confirm your personal test identity. Company and mandate are simulated.',

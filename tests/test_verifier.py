@@ -135,12 +135,24 @@ class VerifierTests(unittest.TestCase):
             bank.start(BANK_CLAIMS)
             body = request.call_args.kwargs["body"]
             self.assertEqual(body["intended_use_id"],"acw_bank")
-            paths = [c["path"] for c in body["dcql_query"]["credentials"][0]["claims"]]
-            self.assertEqual(paths,[["given_name"],["family_name"],["birthdate"],["address","street_address"],
-                                    ["address","postal_code"],["address","locality"],["address","country"],
-                                    ["nationalities",None],["place_of_birth","locality"]])
+            self.assert_nationality_options(body, BANK_CLAIMS)
             bank.start(CLAIMS)
             self.assertEqual(request.call_args.kwargs["body"]["intended_use_id"],"id-1")
+
+    def assert_nationality_options(self, body, claims):
+        credential = body["dcql_query"]["credentials"][0]
+        fields = {c["id"]:c["path"] for c in credential["claims"]}
+        self.assertEqual(len(fields),len(claims)+1)
+        self.assertEqual(len(credential["claim_sets"]),2)
+        for option, selector in zip(credential["claim_sets"],(0,None)):
+            self.assertEqual(len(option),len(claims))
+            self.assertEqual(set(option[:-1]),set(claims)-{"nationalities"})
+            self.assertEqual(fields[option[-1]],["nationalities",selector])
+            self.assertIs(type(fields[option[-1]][1]),type(selector))
+            self.assertNotIn(["nationalities"],fields.values())
+        self.assertEqual(fields["street_address"],["address","street_address"])
+        self.assertEqual(fields["birth_place"],["place_of_birth","locality"])
+        return list(fields.values())
 
     def test_nested_bank_claims_fail_closed_and_preserve_postcode(self):
         address = dict(country="DE",street_address="Musterstraße 7",postal_code="01067",locality="Dresden")
@@ -154,10 +166,13 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(set(_filter(payload,CLAIMS,PID["vct"]).claims), set(CLAIMS))
         for invalid in (dict(address={}),dict(address=dict(address,country="Germany")),
                         dict(address=dict(address,postal_code=1067)),dict(place_of_birth={"locality":""}),
-                        dict(nationalities=[]),dict(nationalities="DE"),dict(nationalities=["DE",None])):
+                        dict(nationalities=[],place_of_birth={}),dict(nationalities="DE"),dict(nationalities=["DE",None])):
             result = _filter({**payload,**invalid},BANK_CLAIMS,PID["vct"])
             self.assertEqual(result.status,"failed")
             self.assertFalse(result.claims)
+        partial = _filter(dict(payload,nationalities=[]),BANK_CLAIMS,PID["vct"])
+        self.assertEqual(partial.status,"partial")
+        self.assertEqual(partial.claims,dict(outcome.claims,nationalities=[]))
 
     def test_exact_overview_request_and_issuer_types(self):
         configured = dict(self.env,EUDI_TRUST_MODE="dyou",EUDI_PROFILE="identity",
@@ -173,13 +188,10 @@ class VerifierTests(unittest.TestCase):
             verifier.start(OVERVIEW_CLAIMS)
             body = request.call_args.kwargs["body"]
             self.assertEqual(body["intended_use_id"],"acw_overview")
-            paths = [c["path"] for c in body["dcql_query"]["credentials"][0]["claims"]]
+            paths = self.assert_nationality_options(body, OVERVIEW_CLAIMS)
             self.assertIn(["age_equal_or_over","13"],paths)
             self.assertIn(["raw_eid_birth_date"],paths)
             self.assertIn(["address","region"],paths)
-            self.assertIn(["nationalities",None],paths)
-            self.assertNotIn(["nationalities"],paths)
-            self.assertEqual(len(paths),23)
             verifier.start(BANK_CLAIMS)
             self.assertEqual(request.call_args.kwargs["body"]["intended_use_id"],"acw_bank")
 
@@ -197,11 +209,15 @@ class VerifierTests(unittest.TestCase):
         self.assertIs(outcome.claims["age_over_18"],False)
         self.assertEqual(outcome.claims["region"],"")
         self.assertEqual(outcome.claims["nationalities"],["DE"])
-        for value in ([], None, ["DE", {"...":"undisclosed"}], "DE", ["de"], ["DEU"]):
+        partial = verify(nationalities=[])
+        self.assertEqual(partial.status,"partial")
+        self.assertEqual(partial.step,"nationalities_empty")
+        self.assertEqual(partial.claims,dict(outcome.claims,nationalities=[]))
+        for value in (None, ["DE", {"...":"undisclosed"}], "DE", ["de"], ["DEU"]):
             with self.subTest(nationalities=value):
                 result = verify(nationalities=value)
                 self.assertEqual(result.status,"failed")
-                self.assertEqual(result.step,"nationalities_empty" if value == [] else "nationalities")
+                self.assertEqual(result.step,"nationalities")
                 self.assertFalse(result.claims)
         self.assertEqual(_filter(payload,["age_over_18"],PID["vct"]).status,"failed")
         for invalid in (dict(title=None),dict(age_equal_or_over={**payload["age_equal_or_over"],"18":0}),
@@ -210,6 +226,8 @@ class VerifierTests(unittest.TestCase):
             self.assertEqual(verify(**invalid).status,"failed")
         del payload["age_equal_or_over"]["13"]
         self.assertEqual(verify().status,"failed")
+        self.assertEqual(verify(nationalities=[]),Outcome("failed"))
+        self.assertFalse(verify(nationalities=[]).claims)
 
     def test_dyou_openid4vp_preserves_browser_binding(self):
         verifier = Verifier(dict(self.env, EUDI_TRUST_MODE="dyou", EUDI_PROFILE="identity",

@@ -207,9 +207,11 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
             phone.goto(redirect)
         outcome, label = {"declined":("Request declined","Declined"),
                           "verified":("Wallet test complete","Sandbox verified"),
+                          "partial":("Some details were shared","Incomplete"),
                           "failed":("Check unsuccessful","Failed")}[expected]
         if showcase:
             heading = {"verified":"Testausweis bestätigt", "declined":"Freigabe abgelehnt",
+                       "partial":"Daten teilweise übermittelt",
                        "failed":"Prüfung fehlgeschlagen"}[expected]
             outcome = "Wallet-Test abgeschlossen" if expected == "verified" else heading
         if not direct:
@@ -217,10 +219,10 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         if showcase:
             if expected == "verified" and guest == "shop":
                 heading = "Altersgrenze nicht erreicht" if underage else "Alter bestätigt"
-            if expected == "verified" and guest in ("prefill","prefill_full"):
+            if expected in ("verified","partial") and guest in ("prefill","prefill_full"):
                 heading = "Ihr Kontoantrag"
                 admin.bring_to_front()
-            if expected == "verified" and guest=="overview":
+            if expected in ("verified","partial") and guest=="overview":
                 heading = "Ihr Testausweis"
                 admin.bring_to_front()
             expect(admin.locator("#stage h1")).to_have_text(heading, timeout=12000)
@@ -234,7 +236,12 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
                 expect(admin.locator(".pid-fields")).to_contain_text("04103")
                 expect(admin.locator(".pid-fields")).to_contain_text("Müller")
                 nationality = admin.locator(".pid-fields dl > div").filter(has_text="Staatsangehörigkeit")
-                expect(nationality.locator("dd")).to_have_text("DE")
+                expect(nationality.locator("dd")).to_have_text("Nicht übermittelt" if expected=="partial" else "DE")
+                if expected=="partial":
+                    expect(admin.locator(".pid-heading")).to_contain_text("22 von 23")
+                    admin.locator('[data-action="en"]').click()
+                    expect(admin.locator(".not-shared")).to_have_text("Not shared")
+                    admin.locator('[data-action="de"]').click()
                 admin.locator('[data-action="privacy"]').click()
                 expect(admin.locator(".pid-result")).not_to_contain_text("Müller")
             else:
@@ -246,8 +253,12 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
                 expect(fields).to_have_count(6 if guest=="prefill_full" else 3)
                 expect(fields.first).not_to_have_text("••••••••")
                 if guest=="prefill_full":
-                    expect(fields).to_have_text(["Ada","Müller","28.11.1994","Bonn","Deutschland, Frankreich",
+                    country = "Nicht übermittelt" if expected=="partial" else "Deutschland, Frankreich"
+                    expect(fields).to_have_text(["Ada","Müller","28.11.1994","Bonn",country,
                                                  "Musterweg 1, 04103 Leipzig, Deutschland"])
+                    if expected=="partial":
+                        expect(admin.locator('[data-action="finish"]')).to_have_count(0)
+                        expect(admin.locator(".not-shared + svg")).to_have_count(0)
                 expect(admin.locator(".card-holder bdi")).to_have_text(" ".join(fields.all_text_contents()[:2]))
                 admin.locator('[data-action="privacy"]').click()
                 expect(fields.first).to_have_text("••••••••")
@@ -256,6 +267,10 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
             expect(admin.locator("body")).not_to_contain_text("Mustermann")
             expect(admin.locator(".reference")).to_have_count(int(expected == "verified" and not guest and not direct))
             expect(handoff).to_have_count(0)
+            if expected=="partial":
+                expect(admin.locator("#stage")).not_to_contain_text("Nicht übermittelt")
+                admin.locator('#stage [data-action="reset"]').click()
+                expect(admin.locator(".pid-result,.application-fields")).to_have_count(0)
             if guest and expected == "verified":
                 if guest == "overview":
                     admin.locator('.pid-result [data-action="reset"]').click()

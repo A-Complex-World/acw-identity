@@ -35,7 +35,9 @@ The standard request asks for first name, family name and birth date. The extend
 
 Open **Ausweis ansehen → Mit d-you prüfen**. Only use synthetic data in person and check who can see the screen. The application displays the 23 fields from the verified test ID immediately after approval. Empty strings are labelled **Leer**. A negative age threshold displays **Nein**. The seven age results come from the ID and are independent of checkout.
 
-Use **Daten verbergen** to mask all values, **Daten anzeigen** to reveal them and **Anzeige löschen** to clear the page. Displayed values clear automatically after two minutes. If the [overview registration](eudi/DYOU.md#optional-test-id-overview) is absent, only the clearly labelled rehearsal with sample data is available. If a wallet cannot provide all required fields, the check cannot complete. The overview never substitutes fictional values in a wallet response.
+If the wallet returns an empty nationality list, the overview shows **22 von 23 Feldern übermittelt** and marks nationality **Nicht übermittelt**. The other fields must still pass validation. The overview never substitutes fictional values. This demo leaves no entry under **Sessions** in the operator console.
+
+Use **Daten verbergen** to mask all values, **Daten anzeigen** to reveal them and **Anzeige löschen** to clear the page. Displayed values clear automatically after two minutes. If the [overview registration](eudi/DYOU.md#optional-test-id-overview) is absent, only the clearly labelled rehearsal with sample data is available.
 
 ### Nordufer · Konto eröffnen
 
@@ -43,7 +45,7 @@ Use **Daten verbergen** to mask all values, **Daten anzeigen** to reveal them an
 
 Choose **Antrag mit d-you ausfüllen** to show the approved test data in the application and the name on a fictional debit card. With the [additional registration](eudi/DYOU.md#optional-bank-application), leave the checkbox on for home address, nationality and place of birth. Clear it for the original three fields. If the wallet lacks required data, restart with the checkbox off. The app never substitutes sample values for missing wallet data.
 
-Try a different card colour, hide the values with **Daten verbergen**, or select **Testantrag einreichen**. Submission only changes the local demo. The form clears after two minutes or on submission, restart or leaving the demo. Switching tabs masks the details. Use **Daten anzeigen** to reveal them again. **Ohne App simulieren** rehearses the full form with fixed fictional data.
+Try a different card colour, hide the values with **Daten verbergen**, or select **Testantrag einreichen**. An empty nationality list leaves the extended application incomplete. You can review the other fields and restart, but submission is blocked. Submission only changes the local demo. The form clears after two minutes or on submission, restart or leaving the demo. Switching tabs masks the details. Use **Daten anzeigen** to reveal them again. **Ohne App simulieren** rehearses the full form with fixed fictional data.
 
 Choose **Nur Identität prüfen** to keep names and dates hidden. After **Testausweis bestätigt**, submit the fictional application. For an operator-led KYC review, open **Customer demos** from the console in the desired workspace and choose **Nur Identität prüfen → Kamera & Browser**. This special bank path creates the usual workspace session and displays its reference for follow-up under **Sessions**. Normal [retention and access rules](README.md#data-handling-and-boundaries) and configured default-workspace webhooks apply. Opening the gallery directly or reloading it returns to isolated mode.
 

@@ -69,6 +69,15 @@ def requested_claims(row):
     return PROFILES[row["kind"]]
 
 
+def wallet_status(row, outcome):
+    # An incomplete display must never turn into a workspace or age decision.
+    if (outcome.status == "partial" and outcome.step == "nationalities_empty"
+            and "scenario" in row.keys() and row["scenario"] in ("overview", "prefill_full")):
+        return "sandbox_partial"
+    return {"verified":"sandbox_verified", "pending":"pending", "declined":"declined",
+            "expired":"expired"}.get(outcome.status, "failed")
+
+
 def public_view(row):
     # Never include reference, workspace key, wallet response, or submitted claims here.
     info = {"provider":row["provider"], "type":row["kind"], "status":row["status"],
@@ -170,8 +179,7 @@ def router(store, verifier, demos):
         try:
             tx = binding.tx
             outcome = verifier.poll(tx.transaction_id, tx.nonce, requested_claims(row), body.code)
-            status = {"verified":"sandbox_verified", "pending":"pending", "declined":"declined",
-                      "expired":"expired"}.get(outcome.status, "failed")
+            status = wallet_status(row, outcome)
             claims = outcome.claims
             step = outcome.step
         except VerifierError:

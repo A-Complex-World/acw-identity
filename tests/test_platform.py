@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 from application import make_app
 from storage import RETENTION
 from tests.test_verifier import _Stub, _vp, CID, INIT, LEAF, PID, WALLET
-from verifier import VerifierError
+from verifier import Outcome, VerifierError
 
 HOST = "https://kyc-dev.example.org"
 ORIGIN = {"Origin": HOST}
@@ -278,6 +278,16 @@ class Sandbox(Base):
         self.assertEqual(detail["result"]["claims"],
                          {"given_name":"Ada","family_name":"Müller","birth_date":"1994-11-28"})
         self.assertEqual(detail["review_decision"], "needs_review")
+
+    def test_partial_demo_result_cannot_complete_workspace_session(self):
+        body = self.launch()
+        incomplete = Outcome("partial", {"given_name":"Ada","nationalities":[]}, "nationalities_empty")
+        with patch.object(self.app.state.verifier, "poll", return_value=incomplete), self.assertLogs("flow"):
+            reply = self.guest.post("/flow/pickup",json=body)
+        self.assertEqual(reply.json()["status"],"failed")
+        self.assertNotIn("Ada",reply.text)
+        self.assertIsNone(self.detail()["result"])
+        self.assertFalse(self.store.claims)
 
     def test_bad_issuer(self):
         body=self.launch()

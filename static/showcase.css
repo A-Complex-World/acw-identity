@@ -64,6 +64,7 @@ p,.copy,footer {color:var(--body);font-size:16px;line-height:1.6;font-weight:500
 .pid-fields dt {font-size:13px}
 .pid-fields dd {font-size:14px;min-width:0}
 .pid-fields .empty-field {font-weight:550;font-style:italic;color:var(--body)}
+.not-shared {font-weight:650;color:#89530b}
 .threshold {display:inline-block;border-radius:6px;min-width:54px;padding:2px 8px;font-size:13px;text-align:center}
 .threshold.yes {background:#d9f3e7;color:#0f5046}
 .threshold.no {background:#edeeea;color:#474945}

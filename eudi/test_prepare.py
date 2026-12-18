@@ -197,16 +197,25 @@ class OfflineChecks(unittest.TestCase):
                 "format":credential["format"], "meta":credential["meta"],
                 "claim":[{"path":p} for p in registered]}]})
             self.payload["verifier_info"][0]["data"] = reg
-            others = [{"path":p} for p in registered if p != ["nationalities"]]
-            def verify(path):
-                credential["claims"] = [{"path":path}, *others]
+            others = [{"path":p, "id":str(i)} for i,p in enumerate(registered) if p != ["nationalities"]]
+            ids = [c["id"] for c in others]
+            choices = [ids+["one"], ids+["all"]]
+            def verify(path, sets=choices):
+                credential["claims"] = [{"id":"one","path":path}, *others,
+                                        {"id":"all","path":["nationalities",None]}]
+                credential["claim_sets"] = sets
                 prepare.verify_jar(signed(self.key, self.header, self.payload),
                                    self.access, reg, self.wallet)
-            verify(["nationalities",None])
-            for path in (["nationalities"], ["nationalities","null"], ["nationalities",0],
+            verify(["nationalities",0])
+            for path in (["nationalities"], ["nationalities","0"], ["nationalities",False],
+                         ["nationalities",None], ["nationalities",1],
                          ["address",None], ["address","country"]):
                 with self.subTest(profile=profile, path=path), self.assertRaisesRegex(ValueError, "registered fields"):
                     verify(path)
+            for options in (None, choices[:1], choices[::-1], [choices[0], ids],
+                            [choices[0],ids+["extra"]], [choices[0],ids+["one"]]):
+                with self.subTest(profile=profile, options=options), self.assertRaisesRegex(ValueError, "registered fields"):
+                    verify(["nationalities",0], options)
 
     def test_signed_request(self):
         def verify(key):

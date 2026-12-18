@@ -35,15 +35,15 @@ const info = () => ({
   overview: {
     sector:t('Testausweis · 23 Felder','Test ID · 23 fields'),
     title:t('Ausweis ansehen','View test ID'),
-    hook:t('Alle 23 Angaben aus dem Testausweis direkt nach der Freigabe ansehen.',
-      'See all 23 fields from your test ID immediately after approval.'),
+    hook:t('Alle 23 Felder anfragen und die freigegebenen Angaben direkt ansehen.',
+      'Request all 23 fields and see what your wallet shares.'),
     brand:'ACW Identity', product:t('Testausweis','Test ID'),
     request:t('Was steht in Ihrer Wallet?','What’s in your wallet?'),
-    detail:t('Nach Ihrer Freigabe sind alle 23 Angaben Ihres Testausweises zwei Minuten lang auf diesem Bildschirm zu sehen.',
-      'After approval, anyone viewing this screen can see the 23 fields from your test ID for two minutes.'),
+    detail:t('Wir fragen alle 23 Felder Ihres Testausweises an. Nach Ihrer Freigabe sind die übermittelten Daten hier zwei Minuten lang sichtbar.',
+      'We request all 23 fields from your test ID. Anyone viewing this screen can see the shared details for two minutes.'),
     grant:t('Beispieldaten anzeigen','Show sample data'),
-    benefit:t('Nur für Testausweise. Die Anzeige lässt sich jederzeit ausblenden oder löschen.',
-      'Test IDs only. Hide or clear the display at any time.')
+    benefit:t('Nur für Testausweise. Diese Demo legt keinen Fall in der Konsole an.',
+      'Test IDs only. This demo creates no session in the console.')
   },
   bank: {
     sector: t('Banking · KYC','Banking · KYC'),
@@ -256,13 +256,16 @@ function displayDate(value) {
     {year:'numeric',month:english?'short':'2-digit',day:'2-digit',timeZone:'UTC'}).format(new Date(value));
 }
 
+const notShared = () => t('Nicht übermittelt','Not shared');
+const incomplete = data => data?.nationalities?.length===0;
+
 function bankFields(data) {
   const rows = [[t('Vorname','First name'),data.given_name],[t('Nachname','Last name'),data.family_name],
     [t('Geburtsdatum','Date of birth'),displayDate(data.birth_date)]];
   if (data.nationalities) {
     const countries = new Intl.DisplayNames([english?'en':'de'],{type:'region'});
     rows.push([t('Geburtsort','Place of birth'),data.birth_place],
-      [t('Staatsangehörigkeit','Nationality'),data.nationalities.map(code=>countries.of(code)).join(', ')],
+      [t('Staatsangehörigkeit','Nationality'),incomplete(data)?null:data.nationalities.map(code=>countries.of(code)).join(', ')],
       [t('Wohnanschrift','Home address'),`${data.street_address}, ${data.postal_code} ${data.locality}, ${countries.of(data.country)}`]);
   }
   return rows;
@@ -293,6 +296,7 @@ function overviewFields(data) {
   function value(key) {
     if (data.hidden) return '••••••';
     const v=data[key];
+    if (key==='nationalities' && incomplete(data)) return `<span class="not-shared">${notShared()}</span>`;
     if (typeof v==='boolean') return `<span class="threshold ${v?'yes':'no'}">${v?t('Ja','Yes'):t('Nein','No')}</span>`;
     if (v==='') return `<span class="empty-field">${t('Leer','Empty')}</span>`;
     return `<bdi>${esc(Array.isArray(v)?v.join(', '):v)}</bdi>`;
@@ -302,9 +306,12 @@ function overviewFields(data) {
 }
 
 function overviewResult() {
+  const source = !live ? t('Simulierte Testdaten','Simulated details') :
+    incomplete(application) ? t('Testausweis geprüft · 22 von 23 Feldern übermittelt','Test ID verified · 22 of 23 fields shared') :
+    t('Testausweis bestätigt','Test ID verified');
   return `<div class="pid-result">
     <div class="pid-heading"><div>
-      <div class="source">${icon('shield')}${live?t('Testausweis bestätigt','Test ID verified'):t('Simulierte Testdaten','Simulated details')}</div>
+      <div class="source">${icon('shield')}${source}</div>
       <h1>${t('Ihr Testausweis','Your test ID')}</h1>
     </div>${privacyControls()}</div>
     ${overviewFields(application)}
@@ -316,13 +323,18 @@ function overviewResult() {
 
 function applicationForm() {
   const {hidden} = application;
-  const field = value => `<bdi>${hidden?'••••••••':esc(value)}</bdi>${icon('check')}`;
+  const partial = incomplete(application);
+  const field = value => value===null ? `<bdi class="not-shared">${hidden?'••••••••':notShared()}</bdi>` :
+    `<bdi>${hidden?'••••••••':esc(value)}</bdi>${icon('check')}`;
   return `<div class="source">${icon('shield')}${live?t('Testausweis bestätigt','Test ID verified'):t('Simulierte Testdaten','Simulated details')}</div>
     <h1>${t('Ihr Kontoantrag','Your application')}</h1>
-    <p>${t('Bitte prüfen Sie die übernommenen Angaben.','Please review the details filled in from your wallet.')}</p>
+    <p>${partial ? t('Der Antrag ist unvollständig. Ohne Staatsangehörigkeit können Sie ihn nicht einreichen.',
+      'The application is incomplete. You need a nationality to submit it.') :
+      t('Bitte prüfen Sie die übernommenen Angaben.','Please review the details filled in from your wallet.')}</p>
     <div class="received application-fields">${facts(bankFields(application).map(([label,value])=>[label,field(value)]))}</div>
     ${privacyControls()}
-    <div class="controls">${button('finish',t('Testantrag einreichen','Submit test application'))}</div>`;
+    <div class="controls">${partial ? button('reset',t('Neu starten','Restart'),'reset') :
+      button('finish',t('Testantrag einreichen','Submit test application'))}</div>`;
 }
 
 function result(c) {
@@ -574,7 +586,7 @@ function presentApplication(details) {
   expiryTimer=setInterval(checkExpiry,1000);
 }
 
-async function loadApplication() {
+async function loadApplication(partial=false) {
   const {id,nonce}=current;
   conclude('loading');
   const waiting=current;
@@ -583,15 +595,15 @@ async function loadApplication() {
     if (waiting!==current) return;
     if (![data.given_name,data.family_name,data.birth_date].every(v=>typeof v==='string' && v.trim()) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(data.birth_date) || !Number.isFinite(Date.parse(data.birth_date))) throw new Error();
+    if ((scene==='overview' || extended) && (!Array.isArray(data.nationalities) ||
+        incomplete(data)!==partial || !data.nationalities.every(v=>typeof v==='string' && /^[A-Z]{2}$/.test(v)))) throw new Error();
     if (scene==='overview') {
-      if (Object.keys(data).length!==23 || !Object.keys(sampleOverview).every(key=>Array.isArray(sampleOverview[key])?
-        Array.isArray(data[key]) && data[key].length && data[key].every(v=>typeof v==='string'):
+      if (Object.keys(data).length!==23 || !Object.keys(sampleOverview).every(key=>
         typeof data[key]===typeof sampleOverview[key])) throw new Error();
       return presentApplication(data);
     }
     if (extended && (![data.street_address,data.postal_code,data.locality,data.birth_place].every(v=>typeof v==='string' && v.trim()) ||
-        !Array.isArray(data.nationalities) || !data.nationalities.length ||
-        ![data.country,...data.nationalities].every(v=>typeof v==='string' && /^[A-Z]{2}$/.test(v)))) throw new Error();
+        typeof data.country!=='string' || !/^[A-Z]{2}$/.test(data.country))) throw new Error();
     if (!extended && data.nationalities) throw new Error();
     presentApplication(data);
   } catch {
@@ -632,6 +644,10 @@ function handleStatus(result) {
       (!workspaceRun() && (result.scenario!==scenario() || result.id!==current.id ||
         result.method!==(direct?'direct':'camera')))) throw new Error();
   if (status==='pending') return false;
+  if (status==='sandbox_partial' && sandbox() && (scene==='overview' || (prefill && extended))) {
+    loadApplication(true);
+    return true;
+  }
   const passed = status===(sandbox()?'sandbox_verified':'simulated');
   if (!passed) conclude(['expired','declined','failed','cancelled'].includes(status)?status:'failed');
   else if (prefill || scene==='overview') loadApplication();
@@ -657,8 +673,7 @@ function failure(e) {
 async function poll(session) {
   if (session!==current || !dialog.open || busy) return;
   try {
-    // Status responses never include wallet details. Only an explicit bank
-    // prefill can request its own fields through the single-use endpoint.
+    // Only the overview and bank prefill can pick up details once, outside status.
     const result=workspaceRun()?await api('/flow/view',{ticket:session.ticket}):
       await api('/showcase/status',{id:session.id});
     if (session!==current || !dialog.open || busy) return;
@@ -752,7 +767,7 @@ stage.addEventListener('click', event=>{
     stage.querySelector('[data-action="privacy"]').focus({preventScroll:true});
     return;
   }
-  if (action==='finish' && phase==='shared') return conclude('done');
+  if (action==='finish' && phase==='shared' && !incomplete(application)) return conclude('done');
   if (action==='mandate' && phase==='mandate') {
     choice=Number($('mandate').value);
     return conclude(mandates[choice]>=order?'shared':'blocked');

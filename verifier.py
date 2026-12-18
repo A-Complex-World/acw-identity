@@ -41,9 +41,6 @@ _PATHS = {
     **{name:[name] for name in _OVERVIEW_FIELDS},
     **_AGE_PATHS,
 }
-# German PID nationality entries are selectively disclosed inside an SD array.
-# DCQL needs the all-elements selector, while the verified JSON is read at the parent.
-_DCQL_PATHS = {**_PATHS, "nationalities": ["nationalities", None]}
 _MAX_BYTES = 256 * 1024
 _TRUST_STEPS = frozenset({
     "issuer_format", "issuer_certificate", "issuer_signature", "issuer_validity", "issuer_profile",
@@ -134,6 +131,19 @@ def _check_claims(claims, bank_enabled, overview_enabled):
         raise VerifierError("Unsupported PID query")
 
 
+def _dcql_claims(claims):
+    if "nationalities" not in claims:
+        return {"claims": [{"path": _PATHS[name]} for name in claims]}
+    # German PID has one actual nationality. d-you iOS can drop an array
+    # wildcard when building the response. Prefer an explicit numeric index,
+    # retaining the wildcard for wallets that cannot match that index.
+    common = [name for name in claims if name != "nationalities"]
+    fields = [{"id": name, "path": _PATHS[name]} for name in common]
+    fields.extend([{"id": "nationality", "path": ["nationalities", 0]},
+                   {"id": "nationalities", "path": ["nationalities", None]}])
+    return {"claims": fields, "claim_sets": [common + ["nationality"], common + ["nationalities"]]}
+
+
 def _issuer_failure(compact: str, pins: set[str], *, dyou=False) -> str | None:
     # Additional narrowing of the backend's trusted issuers, never a substitute
     # for verifying the SD-JWT. Only the exact signing leaf may match the pin.
@@ -220,8 +230,11 @@ def _filter(payload: dict, claims, vct: str) -> Outcome:
             selected[name] = ""
             continue
         elif name == "nationalities":
-            if value == []:
-                return Outcome("failed", step="nationalities_empty")
+            # Only the two display demos can show a verified PID with an
+            # explicitly empty list. Validate every remaining field first.
+            if value == [] and tuple(claims) in (BANK_CLAIMS, OVERVIEW_CLAIMS):
+                selected[name] = []
+                continue
             if (not isinstance(value, list) or not 1 <= len(value) <= 16
                     or not all(isinstance(v, str) and re.fullmatch("[A-Z]{2}", v) for v in value)):
                 return Outcome("failed", step="nationalities")
@@ -240,6 +253,8 @@ def _filter(payload: dict, claims, vct: str) -> Outcome:
               or not value.isprintable()):
             return Outcome("failed", step=name if name in _PATHS else "name")
         selected[name] = value
+    if selected.get("nationalities") == []:
+        return Outcome("partial", selected, step="nationalities_empty")
     return Outcome("verified", selected)
 
 
@@ -342,7 +357,7 @@ class Verifier:
                 "format": "dc+sd-jwt",
                 "meta": {"vct_values": [self._vct]},
                 "require_cryptographic_holder_binding": True,
-                "claims": [{"path": _DCQL_PATHS[name]} for name in claims],
+                **_dcql_claims(claims),
             }]},
         }
         if redirect_uri_template is not None:

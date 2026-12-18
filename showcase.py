@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
 
 from access import Strict
-from flow import qr_data, requested_claims
+from flow import qr_data, requested_claims, wallet_status
 from storage import SESSION_TTL, digest, iso, uid
 from verifier import VerifierError, failure_step
 
@@ -19,6 +19,7 @@ DEMO_TTL = 2 * 3600
 DIRECT_TTL = 180
 PREFILL_TTL = 60
 PREFILL_SCENARIOS = ("prefill", "prefill_full", "overview")
+DISPLAY_STATUSES = ("sandbox_verified", "sandbox_partial")
 COOKIE = "__Host-acw-demo"
 
 
@@ -77,8 +78,10 @@ class Showcase:
             return row
         if row["expires"] <= time.time():
             status = "expired"
-        elif status == "sandbox_verified":
+        elif status in DISPLAY_STATUSES:
             if not isinstance(claims, dict) or set(claims) != set(requested_claims(row)):
+                status = "failed"
+            elif (status == "sandbox_partial") != (claims.get("nationalities") == []):
                 status = "failed"
             elif row["scenario"] in PREFILL_SCENARIOS:
                 # Only these explicit demos can transfer PID values to the initiating
@@ -266,8 +269,7 @@ class Showcase:
                 # The verifier validates the original nonce, holder, issuer and status.
                 # The desktop supplies neither the verifier transaction id nor its nonce.
                 outcome = verifier.poll(tx.transaction_id, tx.nonce, requested_claims(row))
-                status = {"verified":"sandbox_verified", "pending":"pending", "declined":"declined",
-                          "expired":"expired"}.get(outcome.status, "failed")
+                status = wallet_status(row, outcome)
                 claims, step = outcome.claims, outcome.step
             except VerifierError:
                 status, claims, step = "failed", None, "verifier_response"
@@ -288,7 +290,7 @@ class Showcase:
         def prefill(request: Request, body: Prefill):
             with store.lock:
                 row = self.owned(request, body.id)
-                if (row["scenario"] not in PREFILL_SCENARIOS or row["status"] != "sandbox_verified"
+                if (row["scenario"] not in PREFILL_SCENARIOS or row["status"] not in DISPLAY_STATUSES
                         or not hmac.compare_digest(row["nonce"], body.nonce) or "prefill" not in row):
                     raise HTTPException(404, "Application details unavailable.")
                 return row.pop("prefill")

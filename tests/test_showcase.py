@@ -182,6 +182,40 @@ class Demos(Base):
             self.assertEqual(logs.output,["WARNING:showcase:EUDI verification failed at "+expected])
             self.assertNotIn("step",status)
 
+    def test_partial_is_display_only_and_never_a_session_or_age_decision(self):
+        self.env.update(EUDI_OVERVIEW_INTENDED_USE_ID="acw_overview",
+                        EUDI_BANK_INTENDED_USE_ID="acw_bank")
+        self.build()
+        self.unlock(self.guest,self.issue())
+        partial = dict(FULL,nationalities=[])
+        overview = dict(partial,birth_name="",title="",raw_eid_birth_date="1994-11-28",
+                        issuing_authority="DE",issuing_country="DE",source_document_type="ID",region="",
+                        **{f"age_over_{n}":n<65 for n in (12,13,14,16,18,21,65)})
+        for scene,claims in (("overview",overview),("prefill_full",partial)):
+            body,info = self.direct(scene,self.guest)
+            session = {"id":info["id"]}
+            request = dict(session,nonce=body["nonce"])
+            with patch.object(self.app.state.verifier,"poll",return_value=Outcome("partial",claims,"nationalities_empty")):
+                status = self.guest.post(STATUS,json=session)
+            self.assertEqual(status.json()["status"],"sandbox_partial")
+            self.assertNotIn("age_ok",status.text)
+            self.assertNotIn("nationalities",status.text)
+            self.assertNotIn("Müller",status.text)
+            self.assertEqual(self.op.post(PREFILL,json=request).status_code,404)
+            wrong = dict(request,nonce=str(uuid.uuid4()))
+            self.assertEqual(self.guest.post(PREFILL,json=wrong).status_code,404)
+            self.assertEqual(self.guest.post(PREFILL,json=request).json(),claims)
+            self.assertEqual(self.guest.post(PREFILL,json=request).status_code,404)
+        for scene,values in (("shop",DETAILS),("prefill",DETAILS),("overview",partial),("prefill_full",FULL)):
+            body,info = self.direct(scene,self.guest)
+            with patch.object(self.app.state.verifier,"poll",return_value=Outcome("partial",values,"nationalities_empty")):
+                status = self.guest.post(STATUS,json={"id":info["id"]}).json()
+            self.assertEqual(status["status"],"failed")
+            self.assertNotIn("age_ok",status)
+            self.assertEqual(self.guest.post(PREFILL,json={"id":info["id"],"nonce":body["nonce"]}).status_code,404)
+        self.assertFalse(self.store.claims)
+        self.assertEqual(self.op.get(SESSIONS,headers=WS).json()["total"],0)
+
     def test_selective_prefill_is_single_use_and_bound_to_browser_and_nonce(self):
         password = self.issue()
         self.unlock(self.guest,password)

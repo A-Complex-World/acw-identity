@@ -214,12 +214,30 @@ def verify_jar(compact, access, registration_jws, wallet):
     check(len(credentials) == 1 and credentials[0].get("format") == "dc+sd-jwt"
           and credentials[0].get("meta", {}).get("vct_values") == ["urn:eudi:pid:de:1"],
           "Unexpected PID query.")
-    paths = [claim["path"] for claim in credentials[0]["claims"]]
-    # The Hub registers the array. Only this field needs a DCQL element selector.
     registered = PROFILES[registered_profile(registration_jws)]
-    expected = [["nationalities", None] if p == ["nationalities"] else p for p in registered]
-    check(len(paths) == len(expected) and all(p in paths for p in expected),
-          "PID query differs from registered fields.")
+    verify_claim_sets(credentials[0], registered)
+
+def verify_claim_sets(credential, registered):
+    """Every alternative must request exactly the registered fields."""
+    claims = credential["claims"]
+    error = "PID query differs from registered fields."
+    if ["nationalities"] not in registered:
+        check("claim_sets" not in credential and sorted(c["path"] for c in claims) == registered, error)
+        return
+    # The Hub registers the array. Check both DCQL selectors, rejecting
+    # duplicate IDs, unused paths and alternatives that omit any other field.
+    ids = [c.get("id") for c in claims]
+    check(all(isinstance(i, str) and i for i in ids) and len(ids) == len(set(ids)) == len(registered)+1, error)
+    paths = {c["id"]: c["path"] for c in claims}
+    options = credential.get("claim_sets")
+    check(isinstance(options, list) and len(options) == 2, error)
+    for option, selector in zip(options, (0, None)):
+        check(isinstance(option, list) and len(option) == len(registered)
+              and all(isinstance(i, str) and i in paths for i in option), error)
+        # Compare as JSON so false and 0 cannot stand in for one another.
+        expected = [["nationalities", selector] if p == ["nationalities"] else p for p in registered]
+        check(sorted(json.dumps(paths[i]) for i in option) == sorted(map(json.dumps, expected)), error)
+    check(set(options[0] + options[1]) == set(ids), error)
 
 def matching_key(path, access):
     data = path.read_bytes()
