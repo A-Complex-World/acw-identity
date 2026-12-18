@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from verifier import BANK_CLAIMS, Outcome, Verifier, VerifierError, _filter, _issuer_failure
+from verifier import BANK_CLAIMS, OVERVIEW_CLAIMS, Outcome, Verifier, VerifierError, _filter, _issuer_failure
 
 CID = "x509_hash:" + "C" * 43
 TX = "transaction" + "A" * 32
@@ -158,6 +158,49 @@ class VerifierTests(unittest.TestCase):
             result = _filter({**payload,**invalid},BANK_CLAIMS,PID["vct"])
             self.assertEqual(result.status,"failed")
             self.assertFalse(result.claims)
+
+    def test_exact_overview_request_and_issuer_types(self):
+        configured = dict(self.env,EUDI_TRUST_MODE="dyou",EUDI_PROFILE="identity",
+                          EUDI_ISSUER_CERT_SHA256="",EUDI_VERIFIER_URL="http://verifier:8080",
+                          EUDI_BANK_INTENDED_USE_ID="acw_bank")
+        with self.assertRaises(VerifierError):
+            Verifier(configured).start(OVERVIEW_CLAIMS)
+        verifier = Verifier(dict(configured,EUDI_OVERVIEW_INTENDED_USE_ID="acw_overview"))
+        with patch.object(verifier,"_request",return_value=(200,INIT)) as request:
+            for wrong in (OVERVIEW_CLAIMS[:-1], ["title"], ["age_over_13"], [*BANK_CLAIMS,"title"]):
+                with self.assertRaises(VerifierError):
+                    verifier.start(wrong)
+            verifier.start(OVERVIEW_CLAIMS)
+            body = request.call_args.kwargs["body"]
+            self.assertEqual(body["intended_use_id"],"acw_overview")
+            paths = [c["path"] for c in body["dcql_query"]["credentials"][0]["claims"]]
+            self.assertIn(["age_equal_or_over","13"],paths)
+            self.assertIn(["raw_eid_birth_date"],paths)
+            self.assertIn(["address","region"],paths)
+            self.assertEqual(len(paths),23)
+            verifier.start(BANK_CLAIMS)
+            self.assertEqual(request.call_args.kwargs["body"]["intended_use_id"],"acw_bank")
+
+    def test_overview_allows_negative_age_results_only_for_display(self):
+        payload = dict(PID,birth_name="",title="",raw_eid_birth_date="1994-00-00",issuing_authority="DE",
+                       issuing_country="DE",source_document_type="ID",nationalities=["DE"],
+                       address=dict(street_address="Straße 1",postal_code="01067",locality="Dresden",
+                                    region="",country="DE"),place_of_birth={"locality":"Bonn"},
+                       age_equal_or_over={str(age):age<18 for age in (12,13,14,16,18,21,65)})
+        def verify(**update):
+            return _filter({**payload,**update},OVERVIEW_CLAIMS,PID["vct"])
+        outcome = verify()
+        self.assertEqual(outcome.status,"verified")
+        self.assertEqual(len(outcome.claims),23)
+        self.assertIs(outcome.claims["age_over_18"],False)
+        self.assertEqual(outcome.claims["region"],"")
+        self.assertEqual(_filter(payload,["age_over_18"],PID["vct"]).status,"failed")
+        for invalid in (dict(title=None),dict(age_equal_or_over={**payload["age_equal_or_over"],"18":0}),
+                        dict(birth_name=["bad"]),dict(raw_eid_birth_date="unknown"),
+                        dict(raw_eid_birth_date="1994-02-31")):
+            self.assertEqual(verify(**invalid).status,"failed")
+        del payload["age_equal_or_over"]["13"]
+        self.assertEqual(verify().status,"failed")
 
     def test_dyou_openid4vp_preserves_browser_binding(self):
         verifier = Verifier(dict(self.env, EUDI_TRUST_MODE="dyou", EUDI_PROFILE="identity",

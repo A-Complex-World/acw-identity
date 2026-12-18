@@ -1,5 +1,6 @@
 """Short-lived d-you demos. No workspace credentials, details, reviews or webhooks."""
 import hmac
+import logging
 import secrets
 import time
 from collections import deque
@@ -12,12 +13,12 @@ from pydantic import Field
 from access import Strict
 from flow import qr_data, requested_claims
 from storage import SESSION_TTL, digest, iso, uid
-from verifier import VerifierError
+from verifier import VerifierError, failure_step
 
 DEMO_TTL = 2 * 3600
 DIRECT_TTL = 180
 PREFILL_TTL = 60
-PREFILL_SCENARIOS = ("prefill", "prefill_full")
+PREFILL_SCENARIOS = ("prefill", "prefill_full", "overview")
 COOKIE = "__Host-acw-demo"
 
 
@@ -30,7 +31,7 @@ class Unlock(Strict):
 
 
 class Start(Strict):
-    scenario: Literal["bank", "prefill", "prefill_full", "shop", "supplier"]
+    scenario: Literal["bank", "prefill", "prefill_full", "shop", "supplier", "overview"]
     nonce: str = Field(pattern=r"^[a-f0-9-]{36}$")
     method: Literal["camera", "direct"] = "camera"
 
@@ -80,7 +81,7 @@ class Showcase:
             if not isinstance(claims, dict) or set(claims) != set(requested_claims(row)):
                 status = "failed"
             elif row["scenario"] in PREFILL_SCENARIOS:
-                # Only this explicit demo can transfer PID values to the initiating
+                # Only these explicit demos can transfer PID values to the initiating
                 # tab. Never put them into a status response or workspace record.
                 row["prefill"] = {name:claims[name] for name in requested_claims(row)}
                 row["clear_at"] = time.time() + PREFILL_TTL
@@ -155,6 +156,8 @@ class Showcase:
                 info = {"dyou":self.enabled, "unlocked":unlocked}
                 if self.enabled and verifier.bank_enabled:
                     info["bank_full"] = True
+                if self.enabled and verifier.overview_enabled:
+                    info["overview"] = True
                 return info
 
         @api.get("/admin/demo-password")
@@ -205,6 +208,8 @@ class Showcase:
                 owner = self.owner(request)
                 if body.scenario == "prefill_full" and not verifier.bank_enabled:
                     raise HTTPException(409, "Extended bank registration unavailable.")
+                if body.scenario == "overview" and not verifier.overview_enabled:
+                    raise HTTPException(409, "Overview registration unavailable.")
                 now = int(time.time())
                 row = next((r for r in self.rows.values() if r["owner"] == owner and r["nonce"] == body.nonce), None)
                 if row and (row["scenario"] != body.scenario or row["method"] != body.method):
@@ -263,17 +268,20 @@ class Showcase:
                 outcome = verifier.poll(tx.transaction_id, tx.nonce, requested_claims(row))
                 status = {"verified":"sandbox_verified", "pending":"pending", "declined":"declined",
                           "expired":"expired"}.get(outcome.status, "failed")
-                claims = outcome.claims
+                claims, step = outcome.claims, outcome.step
             except VerifierError:
-                status, claims = "failed", None
+                status, claims, step = "failed", None, "verifier_response"
             with store.lock:
                 row["polling"] = False
                 row["next_poll"] = time.monotonic() + 1
                 # Re-check the owner and expiry after I/O. Cancellation wins a race
                 # with a late wallet response, including during a method switch.
                 row = self.owned(request, body.id)
-                if status != "pending":
+                if status != "pending" and row["status"] == "pending":
                     self.finish(row, status, claims)
+                    if row["status"] == "failed":
+                        # Like the browser callback, record only a verifier-defined code.
+                        logging.getLogger(__name__).warning("EUDI verification failed at %s", failure_step(step or "claim_set"))
                 return summary(row)
 
         @api.post("/showcase/prefill")

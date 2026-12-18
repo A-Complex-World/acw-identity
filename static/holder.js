@@ -25,7 +25,11 @@ const labels = {given_name:t('First name','Vorname'),family_name:t('Last name','
   street_address:t('Street and number','Straße und Hausnummer'),postal_code:t('Postcode','PLZ'),
   locality:t('City','Wohnort'),country:t('Country','Land'),birth_place:t('Place of birth','Geburtsort'),
   nationalities:t('Nationality','Staatsangehörigkeit'),
-  birth_date:t('Date of birth','Geburtsdatum'),age_over_18:t('18 or older','18 oder älter')};
+  birth_date:t('Date of birth','Geburtsdatum'),birth_name:t('Birth name','Geburtsname'),
+  title:t('Doctoral degree','Doktorgrad'),region:'Region',issuing_authority:t('Issuer','Aussteller'),
+  issuing_country:t('Issuing country','Ausstellerland'),source_document_type:t('Document type','Dokumentenart'),
+  raw_eid_birth_date:t('Birth date (eID)','Geburtsdatum (eID)'),
+  ...Object.fromEntries([12,13,14,16,18,21,65].map(age=>['age_over_'+age,age+t(' or older',' oder älter')]))};
 const outcomes = {
   simulated:['Simulation complete','You shared sample data with the ACW test console. No real identity was checked.'],
   sandbox_verified:['Wallet test complete','The sandbox accepted the requested test credentials. You can close this page.'],
@@ -145,6 +149,8 @@ async function openSession(){
       'Verwenden Sie Ihren Standardbrowser. Falls Sie den iPhone-Codescanner benutzt haben, scannen Sie erneut mit der Kamera-App. Der Anbieter kann die Testdaten fünf Minuten lang einsehen.'));
   if(info.scenario) {
     const purpose = {
+      overview:t('All 23 test fields will be displayed for two minutes on the screen that started this request. Only approve your own test.',
+        'Alle 23 Testfelder erscheinen für zwei Minuten auf dem Bildschirm, auf dem die Anfrage gestartet wurde. Bestätigen Sie nur Ihre eigene Testanfrage.'),
       bank:t('Confirm your test identity for a sample bank application.', 'Bestätigen Sie Ihre Testidentität für einen fiktiven Kontoantrag.'),
       prefill:t('Your test name and birth date will appear on the screen that started the bank application. Only approve your own request.',
         'Ihr Testname und Ihr Geburtsdatum erscheinen auf dem Bildschirm, auf dem Sie den Kontoantrag gestartet haben. Bestätigen Sie nur Ihre eigene Anfrage.'),

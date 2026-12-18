@@ -43,7 +43,7 @@ class Frontend(unittest.TestCase):
                 self.assertTrue(required.issubset(set(page.ids)))
 
     def test_showcase_assets(self):
-        for name in ("bank", "debit", "shop", "supplier", "acwcube"):
+        for name in ("bank", "debit", "shop", "supplier", "overview", "acwcube"):
             svg = ElementTree.parse(STATIC / (name + ".svg")).getroot()
             self.assertEqual(svg.tag, "{http://www.w3.org/2000/svg}svg")
             self.assertIn("viewBox", svg.attrib)

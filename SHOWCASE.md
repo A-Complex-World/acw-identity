@@ -7,6 +7,7 @@ Open `/showcase` on the [d-you sandbox stack](eudi/DYOU.md). Use **EN** to switc
 | `/showcase#demo=bank` | `/showcase#demo=bank&lang=en` | Prefilled bank application with a personalised demo card, or a private identity check |
 | `/showcase#demo=shop` | `/showcase#demo=shop&lang=en` | Checkout with a server-calculated 18+ decision |
 | `/showcase#demo=supplier` | `/showcase#demo=supplier&lang=en` | Personal identity check followed by a simulated company mandate |
+| `/showcase#demo=overview` | `/showcase#demo=overview&lang=en` | All 23 fields of the German sandbox PID on the initiating screen |
 | `/showcase/setup` | `/showcase/setup#lang=en` | Phone setup and download links |
 
 ## Before the meeting
@@ -28,7 +29,13 @@ Switching methods cancels the previous check in ACW. Always scan the newest code
 
 Direct scanning is for supervised sandbox trials only. It cannot bind the desktop browser to the wallet holder and a forwarded QR could be used by another tester. Only scan codes you just requested in person. Every direct scan is isolated, even if launched through the operator console.
 
-The standard request asks for first name, family name and birth date. Only the bank application offers extra fields. Wallet requests use the signed sandbox PID, issuer trust, status and holder-binding checks. A failed or declined request cannot complete the wallet step. Only the explicit prefill option displays wallet details on the presentation screen. No real account, payment, contract or supplier record is created.
+The standard request asks for first name, family name and birth date. The extended bank application and test ID overview use separate registrations. Wallet requests use the signed sandbox PID, issuer trust, status and holder-binding checks. A failed or declined request cannot complete the wallet step. Only the explicit prefill and overview options display wallet details on the presentation screen. No real account, payment, contract or supplier record is created.
+
+### ACW Identity · Ausweis ansehen
+
+Open **Ausweis ansehen → Mit d-you prüfen**. Only use synthetic data in person and check who can see the screen. The application displays the 23 fields from the verified test ID immediately after approval. Empty strings are labelled **Leer**. A negative age threshold displays **Nein**. The seven age results come from the ID and are independent of checkout.
+
+Use **Daten verbergen** to mask all values, **Daten anzeigen** to reveal them and **Anzeige löschen** to clear the page. Displayed values clear automatically after two minutes. If the [overview registration](eudi/DYOU.md#optional-test-id-overview) is absent, only the clearly labelled rehearsal with sample data is available. If a wallet cannot provide all required fields, the check cannot complete. The overview never substitutes fictional values in a wallet response.
 
 ### Nordufer · Konto eröffnen
 
@@ -58,7 +65,7 @@ One generated demo password is active across the installation for two hours. **D
 
 Guest sessions use an opaque, Secure, HttpOnly cookie. Guest status and cancellation require the initiating browser. Isolated checks create no workspace records, API keys, reviews or webhooks. ACW keeps the demo state and any age decision in memory until cleanup about one minute after expiry. Direct scans expire after three minutes and hosted links after ten minutes. Guest links expire sooner if the password ends. The wallet and verifier have their own data lifecycles.
 
-The bank prefill keeps verified fields in memory for one pickup within 60 seconds of verification. Pickup requires both the initiating session and its creation nonce. The server removes the fields on pickup, expiry or revocation. No field values appear in public phone responses, status messages, URLs or browser storage. Only run this with synthetic data in person. Anyone viewing the presentation screen sees the shared details. Revoking a guest password cannot erase information already shown on a guest's device.
+The bank prefill and test ID overview keep verified fields in memory for one pickup within 60 seconds of verification. Pickup requires both the initiating session and its creation nonce. The server removes the fields on pickup, expiry or revocation. No field values appear in public phone responses, status messages, URLs or browser storage. Only run this with synthetic data in person. Anyone viewing the presentation screen sees the shared details. Revoking a guest password cannot erase information already shown on a guest's device.
 
 Limits apply per installation, with ten failed password attempts per minute, 64 guest logins per password, 20 new checks per minute, 40 pending checks and at most five pending per browser session.
 

@@ -117,6 +117,13 @@ PROFILES = {
     "bank": [["address", "country"], ["address", "locality"], ["address", "postal_code"],
              ["address", "street_address"], ["birthdate"], ["family_name"], ["given_name"],
              ["nationalities"], ["place_of_birth", "locality"]],
+    "overview": sorted(
+        [[name] for name in ("given_name","family_name","birth_name","title","nationalities",
+                             "birthdate","issuing_authority","issuing_country","source_document_type",
+                             "raw_eid_birth_date")]
+        + [["address",name] for name in ("street_address","postal_code","locality","region","country")]
+        + [["place_of_birth","locality"]]
+        + [["age_equal_or_over",str(n)] for n in (12,13,14,16,18,21,65)]),
     "age_over_18": [["age_equal_or_over", "18"]],
 }
 
@@ -222,7 +229,7 @@ def matching_key(path, access):
 
 def prepare(args, access, jws):
     bundled = getattr(args, "dyou", False)
-    check(registered_profile(jws) != "bank", "A bank registration is additional to the identity bundle.")
+    check(registered_profile(jws) not in ("bank","overview"), "Add demo registrations to the identity bundle separately.")
     check(re.fullmatch(ORIGIN, args.app), "Use an HTTPS app origin.")
     if bundled:
         check(args.hub_ca_dir and args.wallet != args.app and not args.trust and not args.issuer_leaf,

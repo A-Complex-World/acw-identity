@@ -6,6 +6,7 @@ services:
       EUDI_TRUST_MODE: dyou
       EUDI_PROFILE: identity
       EUDI_BANK_INTENDED_USE_ID: ${ACW_BANK_REGISTRATION_JWS:+acw_bank}
+      EUDI_OVERVIEW_INTENDED_USE_ID: ${ACW_OVERVIEW_REGISTRATION_JWS:+acw_overview}
     networks: [acw, outgoing]
   verifier:
     extends: {file: compose.yaml, service: verifier}
@@ -17,6 +18,9 @@ services:
       VERIFIER_INTENDEDUSES_1_ID: acw_bank
       VERIFIER_INTENDEDUSES_1_DESCRIPTION: ACW sandbox bank application
       VERIFIER_INTENDEDUSES_1_REGISTRATIONCERTIFICATE: ${ACW_BANK_REGISTRATION_JWS:-${ACW_REGISTRATION_JWS}}
+      VERIFIER_INTENDEDUSES_2_ID: acw_overview
+      VERIFIER_INTENDEDUSES_2_DESCRIPTION: ACW sandbox test ID overview
+      VERIFIER_INTENDEDUSES_2_REGISTRATIONCERTIFICATE: ${ACW_OVERVIEW_REGISTRATION_JWS:-${ACW_REGISTRATION_JWS}}
       # In v0.12.0 the built-in status client does not verify the JWT signature.
       # Keep the verifier offline. ACW requires a separate signed status check.
       VERIFIER_VALIDATION_STATUSCHECK_ENABLED: "false"

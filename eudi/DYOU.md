@@ -49,6 +49,42 @@ Add **only** `ACW_BANK_REGISTRATION_JWS` with the new compact JWT as a single li
 
 Both QR options work for **Antrag mit d-you ausfüllen**. A full request requires every registered field. Only a fresh, explicit basic request uses the old certificate. Ordinary KYC checks, age checks and supplier checks keep their existing request and never ask for the extra fields. See the [presenter guide](../SHOWCASE.md) for what appears on screen.
 
+## Optional test ID overview
+
+The fourth demo at `/showcase#demo=overview` displays the 23 individual attributes advertised by the [German sandbox issuer](https://preprod.pid-provider.bundesdruckerei.de/.well-known/openid-credential-issuer) for `pid-sd-jwt_4`. The two grouping nodes are excluded. Check the [issuer's field descriptions](https://demo.pid-provider.bundesdruckerei.de/credential-claims) when changing versions. Use a dedicated test-only request that explicitly describes displaying the full contents on the initiating screen. Register the German PID with one path per line.
+
+```text
+family_name
+birth_name
+given_name
+title
+address,street_address
+address,postal_code
+address,locality
+address,region
+address,country
+nationalities
+birthdate
+place_of_birth,locality
+age_equal_or_over,12
+age_equal_or_over,13
+age_equal_or_over,14
+age_equal_or_over,16
+age_equal_or_over,18
+age_equal_or_over,21
+age_equal_or_over,65
+issuing_authority
+issuing_country
+source_document_type
+raw_eid_birth_date
+```
+
+Run the registration check above with the new file and `--expect-profile overview`. Add the compact JWT as `ACW_OVERVIEW_REGISTRATION_JWS` in the Compose environment. Keep the existing identity and bank settings. Redeploy the d-you Compose service and check for `"overview":true` at `/showcase/access`. Only the overview can select `acw_overview`. Never use the full request for checkout, onboarding or an ordinary identity check.
+
+The credential must supply all 23 attributes. An issuer-supplied empty string can be valid for fields such as the doctoral degree. The original eID birth date can contain unknown month or day components. Age thresholds are display values. In particular, a negative 18+ result never satisfies an age check. Browser and direct requests log only a fixed failure category when validation fails. Keep the registration, QR, ID values and callback details out of logs.
+
+On a disposable local stack, run the browser test with `--guest overview` and optionally `--direct`. Provide the JWT through the private settings file or an adjacent `overview.env`.
+
 ## Trial
 
 - Check `https://kyc-dev.d0mains.xyz/healthz` shows `eudi_sandbox` and `test_only: true`. This checks the app and SQLite. Also confirm the private trust container is healthy and the verifier is running.

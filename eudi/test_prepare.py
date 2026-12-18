@@ -88,6 +88,15 @@ class HubChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Unsupported"):
             self.verify()
 
+    def test_overview_scope_includes_seven_explicit_age_thresholds(self):
+        claims = [{"path":path} for path in reversed(prepare.PROFILES["overview"])]
+        self.body["credentials"][0]["claim"] = claims
+        self.assertEqual(self.verify(),"overview")
+        self.assertEqual(len(claims),23)
+        claims.remove({"path":["age_equal_or_over","13"]})
+        with self.assertRaisesRegex(ValueError,"Unsupported"):
+            self.verify()
+
     def test_wrong_organisation(self):
         self.body["sub"] = "Another-RP"
         with self.assertRaisesRegex(ValueError, "organisation"):

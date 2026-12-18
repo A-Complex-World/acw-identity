@@ -28,12 +28,18 @@ _BANK_PATHS = {
     "birth_place": ["place_of_birth", "locality"],
 }
 BANK_CLAIMS = ("given_name", "family_name", "birth_date", *_BANK_PATHS)
+_AGE_PATHS = {f"age_over_{n}":["age_equal_or_over", str(n)] for n in (12,13,14,16,18,21,65)}
+_OVERVIEW_FIELDS = ("birth_name", "title", "issuing_authority", "issuing_country",
+                    "source_document_type", "raw_eid_birth_date")
+OVERVIEW_CLAIMS = (*BANK_CLAIMS, "region", *_OVERVIEW_FIELDS, *_AGE_PATHS)
 _PATHS = {
     **_BANK_PATHS,
     "given_name": ["given_name"],
     "family_name": ["family_name"],
     "birth_date": ["birthdate"],
-    "age_over_18": ["age_equal_or_over", "18"],
+    "region": ["address", "region"],
+    **{name:[name] for name in _OVERVIEW_FIELDS},
+    **_AGE_PATHS,
 }
 _MAX_BYTES = 256 * 1024
 _TRUST_STEPS = frozenset({
@@ -44,6 +50,19 @@ _TRUST_STEPS = frozenset({
     "status_time_format", "status_expired", "status_not_yet_valid", "status_issued_at",
     "status_index", "status_not_valid",
 })
+
+
+_FAILURE_STEPS = _TRUST_STEPS.union(_PATHS, {
+    "presentation_format", "issuer_header", "issuer_encoding", "issuer_pin", "trust_service",
+    "trust_rejected", "credential_metadata", "age_threshold", "birthdate", "name", "response_code",
+    "wallet_error", "presentation_query", "presentation_count", "credential_validation",
+    "verifier_response", "response_timeout", "claim_set",
+})
+
+
+def failure_step(step):
+    """Only locally defined failure categories may appear in diagnostic logs."""
+    return step if isinstance(step,str) and step in _FAILURE_STEPS else "unknown"
 
 
 class VerifierError(Exception):
@@ -98,12 +117,17 @@ def _origin(value: str, *, public: bool) -> str:
     raise VerifierError("Invalid verifier origin")
 
 
-def _check_claims(claims, bank_enabled):
-    if (not isinstance(claims, (list, tuple)) or not claims
-            or any(not isinstance(k, str) or k not in _PATHS for k in claims)
-            or len(set(claims)) != len(claims)
-            or ("age_over_18" in claims and len(claims) != 1)
-            or (any(k in _BANK_PATHS for k in claims) and (not bank_enabled or tuple(claims) != BANK_CLAIMS))):
+def _check_claims(claims, bank_enabled, overview_enabled):
+    if not isinstance(claims, (list, tuple)) or not claims:
+        raise VerifierError("Unsupported PID query")
+    if overview_enabled and tuple(claims) == OVERVIEW_CLAIMS:
+        return
+    if bank_enabled and tuple(claims) == BANK_CLAIMS:
+        return
+    if tuple(claims) == ("age_over_18",):
+        return
+    if (any(k not in ("given_name","family_name","birth_date") for k in claims)
+            or len(set(claims)) != len(claims)):
         raise VerifierError("Unsupported PID query")
 
 
@@ -168,20 +192,37 @@ def _filter(payload: dict, claims, vct: str) -> Outcome:
             or type(payload.get("nbf", 0)) is not int or now < payload.get("nbf", 0)):
         return Outcome("failed", step="credential_metadata")
     selected = {}
+    overview = tuple(claims) == OVERVIEW_CLAIMS
     for name in claims:
         value = payload
         for component in _PATHS[name]:
             value = value.get(component) if isinstance(value, dict) else None
-        if name == "age_over_18":
-            if value is not True:
+        if name in _AGE_PATHS:
+            # A negative threshold is a valid display value, never a successful age proof.
+            if type(value) is not bool or (not overview and not value):
                 return Outcome("failed", step="age_threshold")
+        elif name == "raw_eid_birth_date":
+            if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",value):
+                return Outcome("failed", step="raw_eid_birth_date")
+            # Unknown month/day components can be 00. Validate known components
+            # without changing the original eID string returned to the user.
+            year, month, day = map(int,value.split("-"))
+            try:
+                date(year,month or 1,day or 1)
+            except ValueError:
+                return Outcome("failed", step="raw_eid_birth_date")
+        elif overview and name in ("title","birth_name","street_address","postal_code","locality",
+                                    "region","country","birth_place") and value == "":
+            # Keep issuer-supplied empty strings distinct from undisclosed claims.
+            selected[name] = ""
+            continue
         elif name == "nationalities":
             if (not isinstance(value, list) or not 1 <= len(value) <= 16
                     or not all(isinstance(v, str) and re.fullmatch("[A-Z]{2}", v) for v in value)):
                 return Outcome("failed", step="nationalities")
-        elif name == "country":
+        elif name in ("country", "issuing_country"):
             if not isinstance(value, str) or not re.fullmatch("[A-Z]{2}", value):
-                return Outcome("failed", step="country")
+                return Outcome("failed", step=name)
         elif name == "birth_date":
             try:
                 if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
@@ -192,7 +233,7 @@ def _filter(payload: dict, claims, vct: str) -> Outcome:
                 return Outcome("failed", step="birthdate")
         elif (not isinstance(value, str) or not value.strip() or len(value) > 256
               or not value.isprintable()):
-            return Outcome("failed", step="bank_field" if name in _BANK_PATHS else "name")
+            return Outcome("failed", step=name if name in _PATHS else "name")
         selected[name] = value
     return Outcome("verified", selected)
 
@@ -220,6 +261,11 @@ class Verifier:
         if self._bank_use and (not self._dyou or self._bank_use != "acw_bank" or self._bank_use == self._use):
             raise VerifierError("Use a separate bank registration on the d-you stack")
         self.bank_enabled = bool(self._bank_use)
+        self._overview_use = env.get("EUDI_OVERVIEW_INTENDED_USE_ID", "")
+        if self._overview_use and (not self._dyou or self._overview_use != "acw_overview"
+                                   or self._overview_use in (self._use, self._age_use)):
+            raise VerifierError("Use a separate overview registration on the d-you stack")
+        self.overview_enabled = bool(self._overview_use)
         pins = env.get("EUDI_ISSUER_CERT_SHA256", "")
         self._pins = {x.strip().lower() for x in pins.split(",")} if pins else set()
         self._token = env.get("EUDI_VERIFIER_TOKEN", "")
@@ -272,9 +318,11 @@ class Verifier:
             raise VerifierError("Verifier inaccessible or invalid reply") from None
 
     def start(self, claims, redirect_uri_template: str | None = None) -> Transaction:
-        _check_claims(claims, self.bank_enabled)
+        _check_claims(claims, self.bank_enabled, self.overview_enabled)
         use = self._age_use if "age_over_18" in claims else self._use
-        if tuple(claims) == BANK_CLAIMS:
+        if tuple(claims) == OVERVIEW_CLAIMS:
+            use = self._overview_use
+        elif tuple(claims) == BANK_CLAIMS:
             use = self._bank_use
         nonce = secrets.token_urlsafe(32)
         request = {
@@ -316,7 +364,7 @@ class Verifier:
         return Transaction(tx_id, link, nonce)
 
     def poll(self, transaction_id: str, nonce: str, claims, response_code: str | None = None) -> Outcome:
-        _check_claims(claims, self.bank_enabled)
+        _check_claims(claims, self.bank_enabled, self.overview_enabled)
         if (not isinstance(transaction_id, str) or not _ID.fullmatch(transaction_id)
                 or not isinstance(nonce, str) or not _ID.fullmatch(nonce)):
             raise VerifierError("Invalid saved transaction")

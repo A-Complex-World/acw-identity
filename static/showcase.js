@@ -30,8 +30,21 @@ const icon = name => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none
 const button = (action, text, glyph='arrow', cls='primary', extra='') =>
   `<button class="${cls}" data-action="${action}" ${extra}>${text}${glyph ? icon(glyph) : ''}</button>`;
 const facts = rows => `<dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-const cases = ['bank','shop','supplier'];
+const cases = ['bank','shop','supplier','overview'];
 const info = () => ({
+  overview: {
+    sector:t('Testausweis · 23 Felder','Test ID · 23 fields'),
+    title:t('Ausweis ansehen','View test ID'),
+    hook:t('Alle 23 Angaben aus dem Testausweis direkt nach der Freigabe ansehen.',
+      'See all 23 fields from your test ID immediately after approval.'),
+    brand:'ACW Identity', product:t('Testausweis','Test ID'),
+    request:t('Was steht in Ihrer Wallet?','What’s in your wallet?'),
+    detail:t('Nach Ihrer Freigabe sind alle 23 Angaben Ihres Testausweises zwei Minuten lang auf diesem Bildschirm zu sehen.',
+      'After approval, anyone viewing this screen can see the 23 fields from your test ID for two minutes.'),
+    grant:t('Beispieldaten anzeigen','Show sample data'),
+    benefit:t('Nur für Testausweise. Die Anzeige lässt sich jederzeit ausblenden oder löschen.',
+      'Test IDs only. Hide or clear the display at any time.')
+  },
   bank: {
     sector: t('Banking · KYC','Banking · KYC'),
     title: t('Konto eröffnen','Open an account'),
@@ -88,6 +101,11 @@ const supplier = 'Kant Metallbau GmbH';
 const sample = {given_name:'Erika', family_name:'Mustermann', birth_date:'1983-08-12',
   street_address:'Musterweg 14',postal_code:'10115',locality:'Berlin',country:'DE',
   birth_place:'Köln',nationalities:['DE']};
+const thresholds = [12,13,14,16,18,21,65];
+const sampleOverview = {...sample,birth_name:'Gabler',title:'',region:'Berlin',
+  raw_eid_birth_date:sample.birth_date,issuing_authority:'Bundesrepublik Deutschland',
+  issuing_country:'DE',source_document_type:'ID',
+  ...Object.fromEntries(thresholds.map(age=>['age_over_'+age,age<=21]))};
 let scene, phase, choice, quantity, live, current, timer, error, busy;
 const workspace = entry.get('workspace');
 let presenter = null;
@@ -136,17 +154,20 @@ function gallery() {
       </button>`;
     }).join('')}</div>
     <footer>${icon('shield')}<span>${t('Fiktive Anbieter und Testdaten.','Fictional businesses and test data.')}
-    ${access.dyou ? t('Alle drei Demos unterstützen den d-you Testausweis.','All three demos support your d-you test ID.') :
+    ${access.dyou ? t('Nutzen Sie ausschließlich die d-you Sandbox und einen Testausweis.','Use only d-you Sandbox and a test ID.') :
       presenter ? (sandbox()?t('Beim Kontoantrag können Sie auch die d-you Sandbox nutzen.', 'The account application also supports the d-you sandbox.'):
       t('Beim Kontoantrag können Sie auch den ACW Simulator nutzen.', 'The account application also supports the ACW simulator.')) :
-      t('Alle drei Abläufe funktionieren ohne Wallet-App.','All three experiences work without a wallet app.')}</span></footer>
+      t('Alle Demos funktionieren ohne Wallet-App.','All demos work without a wallet app.')}</span></footer>
   </section>`;
 }
 
 function product(c) {
   if (application) return cardPreview();
   let summary;
-  if (scene==='bank') {
+  if (scene==='overview') {
+    summary=facts([[t('Person','Personal details'),8],[t('Anschrift und Dokument','Address and document'),8],
+      [t('Altersgrenzen','Age thresholds'),7]]);
+  } else if (scene==='bank') {
     summary = facts([[t('Kontomodell','Plan'),'Nordufer Direkt'],
       [t('Kontoführung','Monthly fee'),money(0)],[t('Debitkarte','Debit card'),t('Inklusive','Included')]]);
   } else if (scene==='shop') {
@@ -163,6 +184,8 @@ function product(c) {
 }
 
 function disclosure() {
+  if (scene==='overview') return t('A Complex World GmbH fragt alle 23 Testfelder zu Person, Anschrift, Ausweisdokument und Altersgrenzen ab. Die Werte werden hier zwei Minuten lang angezeigt. Nur eigene Testanfragen bestätigen.',
+    'A Complex World GmbH requests all 23 test fields covering personal details, address, document and age thresholds. This screen shows them for two minutes. Only approve your own test request.');
   const data = t('A Complex World GmbH fragt Vorname, Nachname und Geburtsdatum aus dem Testausweis ab. ',
     'A Complex World GmbH requests first name, last name and birth date from your test ID. ');
   if (prefill) return data + (extended?t('Hinzu kommen Wohnanschrift, Staatsangehörigkeit und Geburtsort. ',
@@ -180,6 +203,16 @@ function disclosure() {
 }
 
 function intro(c) {
+  if (scene==='overview') {
+    const enabled=access.dyou && access.overview;
+    return `<h1>${c.request}</h1><p>${c.detail}</p>
+      <div class="controls">
+        ${enabled?button('live',t('Mit d-you prüfen · QR-Code','Verify with d-you · QR code'),'qr'):''}
+        ${button('simulate',t('Beispieldaten simulieren','Simulate with sample data'),'wallet',enabled?'secondary':'primary')}
+      </div>
+      ${access.dyou && !enabled?`<p class="fine">${t('Die Registrierung für 23 Felder ist in dieser Umgebung noch nicht aktiv.',
+        'The 23-field registration is not yet enabled here.')}</p>`:''}`;
+  }
   const available = workspaceRun() || access.dyou;
   if (scene==='bank' && access.dyou) return `
     <h1>${t('Konto eröffnen','Open an account')}</h1>
@@ -235,6 +268,52 @@ function bankFields(data) {
   return rows;
 }
 
+function privacyControls() {
+  return `<div class="privacy">
+    ${button('privacy',application.hidden?t('Daten anzeigen','Show details'):t('Daten verbergen','Hide details'),application.hidden?'eye':'hide','plain')}
+    <span aria-live="off">${t('Löschung in','Clears in')} <span id="remaining">${timeLeft()}</span></span>
+  </div>`;
+}
+
+function overviewFields(data) {
+  const groups = [
+    [t('Person','Personal details'),[
+      ['given_name',t('Vorname','Given name')],['family_name',t('Familienname','Family name')],
+      ['birth_name',t('Geburtsname','Birth name')],['title',t('Doktorgrad','Doctoral degree')],
+      ['birth_date',t('Geburtsdatum','Date of birth')],['raw_eid_birth_date',t('Geburtsdatum (eID)','Birth date (eID)')],
+      ['birth_place',t('Geburtsort','Place of birth')],['nationalities',t('Staatsangehörigkeit','Nationality')]]],
+    [t('Wohnanschrift','Home address'),[
+      ['street_address',t('Straße und Nr.','Street and number')],['postal_code',t('PLZ','Postcode')],
+      ['locality',t('Wohnort','City')],['region',t('Region','Region')],['country',t('Land','Country')]]],
+    [t('Dokument','Document'),[
+      ['issuing_authority',t('Aussteller','Issuing authority')],['issuing_country',t('Ausstellerland','Issuing country')],
+      ['source_document_type',t('Dokumentenart','Document type')]]],
+    [t('Altersnachweise','Age checks'),thresholds.map(age=>['age_over_'+age,age+'+'])]
+  ];
+  function value(key) {
+    if (data.hidden) return '••••••';
+    const v=data[key];
+    if (typeof v==='boolean') return `<span class="threshold ${v?'yes':'no'}">${v?t('Ja','Yes'):t('Nein','No')}</span>`;
+    if (v==='') return `<span class="empty-field">${t('Leer','Empty')}</span>`;
+    return `<bdi>${esc(Array.isArray(v)?v.join(', '):v)}</bdi>`;
+  }
+  const sections=groups.map(([title,fields])=>`<section><h2>${title}</h2>${facts(fields.map(([key,label])=>[label,value(key)]))}</section>`);
+  return `<div class="pid-fields">${sections[0]}<div>${sections[1]}${sections[2]}</div>${sections[3]}</div>`;
+}
+
+function overviewResult() {
+  return `<div class="pid-result">
+    <div class="pid-heading"><div>
+      <div class="source">${icon('shield')}${live?t('Testausweis bestätigt','Test ID verified'):t('Simulierte Testdaten','Simulated details')}</div>
+      <h1>${t('Ihr Testausweis','Your test ID')}</h1>
+    </div>${privacyControls()}</div>
+    ${overviewFields(application)}
+    <div class="pid-actions"><p class="fine">${t('„Leer“ bedeutet, dass das Feld keinen Eintrag enthält.',
+      '“Empty” means the field contains no value.')}</p>
+      ${button('reset',t('Anzeige löschen','Clear details'),'close')}</div>
+    </div>`;
+}
+
 function applicationForm() {
   const {hidden} = application;
   const field = value => `<bdi>${hidden?'••••••••':esc(value)}</bdi>${icon('check')}`;
@@ -242,14 +321,17 @@ function applicationForm() {
     <h1>${t('Ihr Kontoantrag','Your application')}</h1>
     <p>${t('Bitte prüfen Sie die übernommenen Angaben.','Please review the details filled in from your wallet.')}</p>
     <div class="received application-fields">${facts(bankFields(application).map(([label,value])=>[label,field(value)]))}</div>
-    <div class="privacy">
-      ${button('privacy',hidden?t('Daten anzeigen','Show details'):t('Daten verbergen','Hide details'),hidden?'eye':'hide','plain')}
-      <span aria-live="off">${t('Löschung in','Clears in')} <span id="remaining">${timeLeft()}</span></span>
-    </div>
+    ${privacyControls()}
     <div class="controls">${button('finish',t('Testantrag einreichen','Submit test application'))}</div>`;
 }
 
 function result(c) {
+  if (scene==='overview' && phase==='loading') return `<h1>${t('Testdaten werden geladen …','Loading test details…')}</h1>`;
+  if (scene==='overview' && ['cleared','unavailable','cancelled'].includes(phase)) {
+    const heading=phase==='cleared'?t('Testdaten gelöscht','Test details cleared'):
+      phase==='cancelled'?t('Prüfung abgebrochen','Check cancelled'):t('Daten nicht verfügbar','Details unavailable');
+    return `<h1>${heading}</h1><div class="controls">${button('reset',t('Neu starten','Restart'),'reset')}</div>`;
+  }
   if (application) return applicationForm();
   if (phase==='loading') return `<h1>${t('Antrag wird ausgefüllt …','Filling in your application…')}</h1>`;
   if (phase==='cleared' || phase==='unavailable') return `<span class="seal">${icon('clock')}</span>
@@ -306,6 +388,7 @@ function result(c) {
 
 function scenePage() {
   const c = info()[scene];
+  const overview=scene==='overview' && application;
   const label = phase==='start' && (access.dyou || workspaceRun()) ? (sandbox()?'d-you · Sandbox':t('Testumgebung','Test environment')) : mode();
   return `<div class="frame experience ${scene}">
     <div class="breadcrumb">${button('home',t('Alle Demos','All demos'),'back','plain')}
@@ -313,14 +396,14 @@ function scenePage() {
     <section class="store${application?' filled':''}">
       <div class="store-top"><div class="wordmark"><i></i>${c.brand}</div>
         <span class="mode">${label}</span></div>
-      <div class="store-body">
+      ${overview ? overviewResult() : `<div class="store-body">
         ${product(c)}
         <div class="process">
           <div class="steps">${[c.product,t('Nachweis','Proof'),application?t('Antrag','Application'):t('Ergebnis','Result')].map((s,i)=>
             `<span class="${i<2 || phase!=='start' ? 'past' : ''}">${s}</span>`).join('')}</div>
           <div aria-live="polite">${phase==='start'?intro(c):result(c)}</div>
         </div>
-      </div>
+      </div>`}
     </section>
     <footer>${icon('shield')}<span>${scene==='supplier' && live ? t('Nur die Person wird über d-you geprüft. Firma und Vollmacht sind Beispieldaten.',
       'Only the person is verified via d-you. The company and mandate are sample data.') : c.benefit}</span></footer>
@@ -328,6 +411,7 @@ function scenePage() {
 }
 
 function evidence() {
+  if (scene==='overview') return overviewFields(sampleOverview);
   const rows = scene==='bank' ? bankFields(sample).map(([k,v])=>[k,esc(v)]) :
     scene==='shop' ? [[t('18 oder älter','18 or older'),ageProofs[choice]?t('Ja','Yes'):t('Nein','No')]] :
     [[t('Firma','Company'),supplier],[t('Registerkennung','Registry ID'),'DE-DEMO-0482'],
@@ -337,7 +421,7 @@ function evidence() {
 
 function consent() {
   const c = info()[scene];
-  const individual = scene==='bank';
+  const individual = scene==='bank' || scene==='overview';
   const shop = scene==='shop';
   const profiles = shop ? [t('18 oder älter','18 or older'),t('Unter 18','Under 18')] : mandates.map(money);
   return `<h2 id="dialog-title">${t('Daten freigeben?','Share these details?')}</h2>
@@ -405,8 +489,8 @@ function walletBody() {
         'On iPhone, use Camera. In Safari choose “Continue on this phone”, then “Open d-you”.');
   return `<h2 id="dialog-title">${heading}</h2>
     ${phone?'':image}
-    ${prefill?`<p class="prefill-warning">${t('Nach Freigabe erscheinen Ihre angeforderten Testdaten hier im Antrag.',
-      'Approving will display the requested test details here in the application.')}</p>`:''}
+    ${prefill || scene==='overview'?`<p class="prefill-warning">${t('Nach Freigabe erscheinen Ihre angeforderten Testdaten auf diesem Bildschirm.',
+      'Approving will display the requested test details on this screen.')}</p>`:''}
     ${sandbox()?`<p>${instructions}</p>`:''}
     ${direct?'':`<a class="${phone?'primary':'secondary'}" target="_blank" rel="noopener noreferrer" href="${esc(current.url)}">${sandbox()?t('Auf diesem Gerät öffnen','Open on this device'):t('Im Simulator öffnen','Open in simulator')}${icon('arrow')}</a>`}
     ${phone?`<details class="other-phone"><summary>${t('Kamera-QR für ein zweites Gerät','Camera QR for another device')}</summary>${image}</details>`:''}
@@ -499,6 +583,12 @@ async function loadApplication() {
     if (waiting!==current) return;
     if (![data.given_name,data.family_name,data.birth_date].every(v=>typeof v==='string' && v.trim()) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(data.birth_date) || !Number.isFinite(Date.parse(data.birth_date))) throw new Error();
+    if (scene==='overview') {
+      if (Object.keys(data).length!==23 || !Object.keys(sampleOverview).every(key=>Array.isArray(sampleOverview[key])?
+        Array.isArray(data[key]) && data[key].length && data[key].every(v=>typeof v==='string'):
+        typeof data[key]===typeof sampleOverview[key])) throw new Error();
+      return presentApplication(data);
+    }
     if (extended && (![data.street_address,data.postal_code,data.locality,data.birth_place].every(v=>typeof v==='string' && v.trim()) ||
         !Array.isArray(data.nationalities) || !data.nationalities.length ||
         ![data.country,...data.nationalities].every(v=>typeof v==='string' && /^[A-Z]{2}$/.test(v)))) throw new Error();
@@ -544,7 +634,7 @@ function handleStatus(result) {
   if (status==='pending') return false;
   const passed = status===(sandbox()?'sandbox_verified':'simulated');
   if (!passed) conclude(['expired','declined','failed','cancelled'].includes(status)?status:'failed');
-  else if (prefill) loadApplication();
+  else if (prefill || scene==='overview') loadApplication();
   else if (workspaceRun()) conclude('done');
   else if (scene==='shop') {
     if (typeof result.age_ok!=='boolean') conclude('failed');
@@ -732,12 +822,17 @@ dialog.addEventListener('click',e=>{
   if (live) return;
   if (action==='decline') conclude('declined');
   if (action==='share') {
+    if (scene==='overview') return presentApplication(sampleOverview);
     if (scene==='bank') return presentApplication(sample);
     const accepted=scene==='shop'?ageProofs[choice]:mandates[choice]>=order;
     conclude(accepted?'shared':'blocked');
   }
 });
 function refreshApplication() {
+  if (scene==='overview') {
+    stage.querySelector('.pid-result').outerHTML=overviewResult();
+    return;
+  }
   stage.querySelector('.card-preview').outerHTML=cardPreview();
   stage.querySelector('.process [aria-live]').innerHTML=applicationForm();
 }

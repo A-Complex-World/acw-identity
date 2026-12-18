@@ -462,7 +462,7 @@ async function demoPassword(action) {
     return;
   }
   showDialog('Demo password', `
-    <p>Guests can scan d-you sandbox codes in all three demos for two hours. They cannot open the console or see workspace data.</p>
+    <p>Guests can scan d-you sandbox codes in the enabled demos for two hours. They cannot open the console or see workspace data.</p>
     ${active ? note('One password is active across this installation until ' + date(active) +
       '. Replacing or revoking it signs guests out and cancels pending guest checks.') : ''}
     <div class="actions">${active ? button('revoke-demo','','Revoke','danger') : button('close','','Cancel','secondary')}

@@ -15,7 +15,7 @@ from reportlab.graphics.barcode import qrencoder
 
 from access import Strict
 from storage import PROFILES, SESSION_TTL, digest, iso
-from verifier import BANK_CLAIMS, VerifierError
+from verifier import BANK_CLAIMS, OVERVIEW_CLAIMS, VerifierError, failure_step
 
 SYNTHETIC = {"given_name":"Erika", "family_name":"Mustermann", "birth_date":"1983-08-12",
              "age_over_18":True}
@@ -62,6 +62,8 @@ def qr_data(url):
 
 
 def requested_claims(row):
+    if "scenario" in row.keys() and row["scenario"] == "overview":
+        return OVERVIEW_CLAIMS
     if "scenario" in row.keys() and row["scenario"] == "prefill_full":
         return BANK_CLAIMS
     return PROFILES[row["kind"]]
@@ -186,7 +188,7 @@ def router(store, verifier, demos):
                 step = "response_timeout"
             if status == "failed":
                 # Never log identifiers, callback data, verifier payloads or exceptions.
-                logging.getLogger(__name__).warning("EUDI verification failed at %s", step or "unknown")
+                logging.getLogger(__name__).warning("EUDI verification failed at %s", failure_step(step))
             return {**public_view(finish(db, row, status, claims)), "language":binding.language}
 
     return api

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from showcase import DEMO_TTL, DIRECT_TTL, PREFILL_TTL, adult
 from tests.test_platform import Base, SESSIONS, WS
 from tests.test_verifier import CID, WALLET
-from verifier import BANK_CLAIMS, Outcome, Transaction, VerifierError
+from verifier import BANK_CLAIMS, OVERVIEW_CLAIMS, Outcome, Transaction, VerifierError
 
 MANAGE = "/admin/demo-password"
 UNLOCK = "/showcase/unlock"
@@ -145,8 +145,42 @@ class Demos(Base):
         with patch.object(self.app.state.verifier,"start",return_value=tx) as start:
             response = (client or self.op).post(START,json=body)
             response.raise_for_status()
-            start.assert_called_once_with(BANK_CLAIMS if scene=="prefill_full" else list(DETAILS))
+            start.assert_called_once_with({"prefill_full":BANK_CLAIMS,"overview":OVERVIEW_CLAIMS}.get(scene,list(DETAILS)))
         return body, response.json()
+
+    def test_overview_is_optional_private_and_single_use(self):
+        req = {"scenario":"overview","nonce":str(uuid.uuid4())}
+        self.assertEqual(self.op.post(START,json=req).status_code,409)
+        self.env.update(EUDI_OVERVIEW_INTENDED_USE_ID="acw_overview")
+        self.build()
+        self.assertTrue(self.op.get("/showcase/access").json()["overview"])
+        self.unlock(self.guest,self.issue())
+        body,info = self.direct("overview",self.guest)
+        session = {"id":info["id"]}
+        request = dict(session,nonce=body["nonce"])
+        claims = dict(FULL,birth_name="Example",title="",raw_eid_birth_date="1994-11-28",
+                      issuing_authority="DE",issuing_country="DE",source_document_type="ID",region="",
+                      **{f"age_over_{n}":n<65 for n in (12,13,14,16,18,21,65)})
+        with patch.object(self.app.state.verifier,"poll",return_value=Outcome("verified",claims)):
+            result = self.guest.post(STATUS,json=session)
+        self.assertEqual(result.json()["status"],"sandbox_verified")
+        self.assertNotIn("Müller",result.text)
+        self.assertNotIn("age_over_65",result.text)
+        self.assertEqual(self.op.post(PREFILL,json=request).status_code,404)
+        self.assertEqual(self.guest.post(PREFILL,json=request).json(),claims)
+        self.assertEqual(self.guest.post(PREFILL,json=request).status_code,404)
+        self.assertFalse(self.store.claims)
+        self.assertEqual(self.op.get(SESSIONS,headers=WS).json()["total"],0)
+
+    def test_scanner_logs_only_fixed_failure_labels(self):
+        for reason,expected in (("nationalities","nationalities"),("untrusted detail","unknown")):
+            _,info = self.direct()
+            with patch.object(self.app.state.verifier,"poll",return_value=Outcome("failed",step=reason)), \
+                    self.assertLogs("showcase",level="WARNING") as logs:
+                status = self.op.post(STATUS,json={"id":info["id"]}).json()
+            self.assertEqual(status["status"],"failed")
+            self.assertEqual(logs.output,["WARNING:showcase:EUDI verification failed at "+expected])
+            self.assertNotIn("step",status)
 
     def test_selective_prefill_is_single_use_and_bound_to_browser_and_nonce(self):
         password = self.issue()
