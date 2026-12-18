@@ -73,11 +73,21 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
             admin = browser.new_page(viewport={"width":1280,"height":800}, service_workers="block")
             admin.route("**/*", intercept)
             admin.goto(origin + "/showcase")
-            admin.locator(f'[data-action="{guest}"]').click()
-            admin.locator('[data-action="live"]').click()
+            filling = guest in ("prefill","prefill_full")
+            scene = "bank" if filling else guest
+            action = "prefill" if filling else "live"
+            admin.locator(f'[data-action="{scene}"]').click()
+            admin.locator(f'[data-action="{action}"]').click()
             expect(admin.locator("#qr")).to_have_count(0)
             admin.locator("#pass").fill(password)
             admin.locator("#unlock button").click()
+            if filling and local(app_port,"/showcase/access",method="GET",
+                                 headers={"host":urlsplit(origin).netloc}).json().get("bank_full"):
+                expect(admin.locator("#extended")).to_be_checked()
+                if guest=="prefill":
+                    admin.locator("#extended").uncheck()
+            elif guest=="prefill_full":
+                raise AssertionError("The local stack needs the extended bank registration.")
         elif showcase:
             expect(admin.locator("#showcase")).to_be_visible()
             admin.goto(origin + admin.locator("#showcase").get_attribute("href"))
@@ -124,6 +134,10 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
             expect(phone.locator("#heading")).to_have_text("Identität bestätigen" if showcase else "Confirm your identity")
             assert phone.url == origin+"/verify"
             expect(phone.locator("#fields")).to_contain_text("Geburtsdatum" if showcase else "Date of birth")
+            if guest=="prefill_full":
+                expect(phone.locator("#fields")).to_contain_text("Staatsangehörigkeit")
+                expect(phone.locator("#fields")).to_contain_text("Geburtsort")
+                expect(phone.locator("#fields")).to_contain_text("Straße und Hausnummer")
             expect(phone.locator("#note")).to_contain_text("Kamera-App" if showcase else "Camera app")
             assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             proceed = "Auf diesem Gerät fortfahren" if showcase else "Continue on this phone"
@@ -153,7 +167,8 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         head, body = objects(jar)
         access = x509.load_der_x509_certificate(base64.b64decode(head["x5c"][0]))
         assert fingerprint(access) == settings["ACW_ACCESS_HASH"]
-        verify_jar(jar, access, settings["ACW_REGISTRATION_JWS"], wallet)
+        registration = "ACW_BANK_REGISTRATION_JWS" if guest=="prefill_full" else "ACW_REGISTRATION_JWS"
+        verify_jar(jar, access, settings[registration], wallet)
         assert body["wallet_nonce"] == nonce
         assert local(wallet_port, path, **request).status_code in (400,404)
         print("ACW request signature, registration, wallet nonce and one-time retrieval passed.")
@@ -198,7 +213,24 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
         if showcase:
             if expected == "verified" and guest == "shop":
                 heading = "Altersgrenze nicht erreicht" if underage else "Alter bestätigt"
+            if expected == "verified" and guest in ("prefill","prefill_full"):
+                heading = "Ihr Kontoantrag"
+                admin.bring_to_front()
             expect(admin.locator("#stage h1")).to_have_text(heading, timeout=12000)
+            if heading == "Ihr Kontoantrag":
+                if admin.locator(".card-holder bdi").text_content().startswith("••"):
+                    admin.locator('[data-action="privacy"]').click()
+                fields = admin.locator(".application-fields dd bdi")
+                expect(fields).to_have_count(6 if guest=="prefill_full" else 3)
+                expect(fields.first).not_to_have_text("••••••••")
+                if guest=="prefill_full":
+                    expect(fields).to_have_text(["Ada","Müller","28.11.1994","Bonn","Deutschland, Frankreich",
+                                                 "Musterweg 1, 04103 Leipzig, Deutschland"])
+                expect(admin.locator(".card-holder bdi")).to_have_text(" ".join(fields.all_text_contents()[:2]))
+                admin.locator('[data-action="privacy"]').click()
+                expect(fields.first).to_have_text("••••••••")
+            else:
+                expect(admin.locator(".application-fields")).to_have_count(0)
             expect(admin.locator("body")).not_to_contain_text("Mustermann")
             expect(admin.locator(".reference")).to_have_count(int(expected == "verified" and not guest and not direct))
             expect(handoff).to_have_count(0)
@@ -217,7 +249,7 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
                 if not direct:
                     admin.set_viewport_size({"width":390,"height":844})
                     admin.locator('#bar [data-action="reset"]').click()
-                    admin.locator('[data-action="live"]').click()
+                    admin.locator(f'[data-action="{action}"]').click()
                     expect(admin.locator('[data-action="camera"]')).to_have_attribute("aria-pressed", "true")
                     admin.locator('[data-action="create"]').click()
                     expect(admin.locator("dialog a.primary")).to_be_visible()
@@ -251,8 +283,16 @@ if __name__ == "__main__":
     parser.add_argument("--webkit", action="store_true", help="Run the same handoff in Playwright WebKit")
     parser.add_argument("--direct", action="store_true", help="Scan directly in the isolated d-you showcase")
     parser.add_argument("--showcase", action="store_true", help="Start a bank demo from Customer demos")
-    parser.add_argument("--guest", choices=["bank","shop","supplier"],
+    parser.add_argument("--guest", choices=["bank","shop","supplier","prefill","prefill_full"],
                         help="Issue a demo password and test a separate guest browser on this disposable stack")
     args = parser.parse_args()
     settings = dict(line.split("=",1) for line in args.settings.read_text().splitlines() if "=" in line)
+    if args.guest == "prefill_full" and not settings.get("ACW_BANK_REGISTRATION_JWS"):
+        extra = args.settings.with_name("bank.env")
+        if extra.exists():
+            for line in extra.read_text().splitlines():
+                if line.startswith("ACW_BANK_REGISTRATION_JWS="):
+                    settings["ACW_BANK_REGISTRATION_JWS"] = line.split("=",1)[1]
+        if not settings.get("ACW_BANK_REGISTRATION_JWS"):
+            parser.error("Provide ACW_BANK_REGISTRATION_JWS in the settings file or an adjacent bank.env")
     run(settings, args.app_port, args.wallet_port, webkit=args.webkit, showcase=args.showcase, guest=args.guest, direct=args.direct)

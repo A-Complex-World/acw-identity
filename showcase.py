@@ -10,12 +10,14 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
 
 from access import Strict
-from flow import qr_data
-from storage import PROFILES, SESSION_TTL, digest, iso, uid
+from flow import qr_data, requested_claims
+from storage import SESSION_TTL, digest, iso, uid
 from verifier import VerifierError
 
 DEMO_TTL = 2 * 3600
 DIRECT_TTL = 180
+PREFILL_TTL = 60
+PREFILL_SCENARIOS = ("prefill", "prefill_full")
 COOKIE = "__Host-acw-demo"
 
 
@@ -28,13 +30,17 @@ class Unlock(Strict):
 
 
 class Start(Strict):
-    scenario: Literal["bank", "shop", "supplier"]
+    scenario: Literal["bank", "prefill", "prefill_full", "shop", "supplier"]
     nonce: str = Field(pattern=r"^[a-f0-9-]{36}$")
     method: Literal["camera", "direct"] = "camera"
 
 
 class Session(Strict):
     id: str = Field(pattern=r"^vrf_[a-zA-Z0-9_-]{24}$")
+
+
+class Prefill(Session):
+    nonce: str = Field(pattern=r"^[a-f0-9-]{36}$")
 
 
 def adult(birth_date, today):
@@ -71,8 +77,13 @@ class Showcase:
         if row["expires"] <= time.time():
             status = "expired"
         elif status == "sandbox_verified":
-            if not isinstance(claims, dict) or set(claims) != set(PROFILES["identity"]):
+            if not isinstance(claims, dict) or set(claims) != set(requested_claims(row)):
                 status = "failed"
+            elif row["scenario"] in PREFILL_SCENARIOS:
+                # Only this explicit demo can transfer PID values to the initiating
+                # tab. Never put them into a status response or workspace record.
+                row["prefill"] = {name:claims[name] for name in requested_claims(row)}
+                row["clear_at"] = time.time() + PREFILL_TTL
             elif row["scenario"] == "shop":
                 try:
                     row["age_ok"] = adult(claims["birth_date"], datetime.now(timezone.utc).date())
@@ -90,6 +101,7 @@ class Showcase:
         for row in self.rows.values():
             if row["owner"] in self.guests:
                 self.finish(row, "cancelled")
+                row.pop("prefill", None)
         self.guests.clear()
         self.password_hash = None
         self.deadline = 0
@@ -99,6 +111,8 @@ class Showcase:
         if self.password_hash and now >= self.deadline:
             self.revoke()
         for sid, row in list(self.rows.items()):
+            if "prefill" in row and now >= row["clear_at"]:
+                row.pop("prefill")
             if now >= row["expires"]:
                 self.finish(row, "expired")
                 if now >= row["expires"] + 60:
@@ -138,7 +152,10 @@ class Showcase:
                     except HTTPException as error:
                         if error.status_code != 401:
                             raise
-                return {"dyou":self.enabled, "unlocked":unlocked}
+                info = {"dyou":self.enabled, "unlocked":unlocked}
+                if self.enabled and verifier.bank_enabled:
+                    info["bank_full"] = True
+                return info
 
         @api.get("/admin/demo-password")
         def current(request: Request):
@@ -186,6 +203,8 @@ class Showcase:
         def start(request: Request, body: Start):
             with store.lock:
                 owner = self.owner(request)
+                if body.scenario == "prefill_full" and not verifier.bank_enabled:
+                    raise HTTPException(409, "Extended bank registration unavailable.")
                 now = int(time.time())
                 row = next((r for r in self.rows.values() if r["owner"] == owner and r["nonce"] == body.nonce), None)
                 if row and (row["scenario"] != body.scenario or row["method"] != body.method):
@@ -217,7 +236,7 @@ class Showcase:
             # Only isolated demos may omit the same-device browser callback.
             # Never keep the store lock during network calls or QR rendering.
             try:
-                tx = verifier.start(PROFILES["identity"])
+                tx = verifier.start(requested_claims(row))
                 qr = qr_data(tx.wallet_url)
             except VerifierError:
                 with store.lock:
@@ -241,7 +260,7 @@ class Showcase:
             try:
                 # The verifier validates the original nonce, holder, issuer and status.
                 # The desktop supplies neither the verifier transaction id nor its nonce.
-                outcome = verifier.poll(tx.transaction_id, tx.nonce, PROFILES["identity"])
+                outcome = verifier.poll(tx.transaction_id, tx.nonce, requested_claims(row))
                 status = {"verified":"sandbox_verified", "pending":"pending", "declined":"declined",
                           "expired":"expired"}.get(outcome.status, "failed")
                 claims = outcome.claims
@@ -256,6 +275,15 @@ class Showcase:
                 if status != "pending":
                     self.finish(row, status, claims)
                 return summary(row)
+
+        @api.post("/showcase/prefill")
+        def prefill(request: Request, body: Prefill):
+            with store.lock:
+                row = self.owned(request, body.id)
+                if (row["scenario"] not in PREFILL_SCENARIOS or row["status"] != "sandbox_verified"
+                        or not hmac.compare_digest(row["nonce"], body.nonce) or "prefill" not in row):
+                    raise HTTPException(404, "Application details unavailable.")
+                return row.pop("prefill")
 
         @api.post("/showcase/cancel")
         def cancel(request: Request, body: Session):

@@ -5,12 +5,18 @@ services:
     environment:
       EUDI_TRUST_MODE: dyou
       EUDI_PROFILE: identity
+      EUDI_BANK_INTENDED_USE_ID: ${ACW_BANK_REGISTRATION_JWS:+acw_bank}
     networks: [acw, outgoing]
   verifier:
     extends: {file: compose.yaml, service: verifier}
     platform: linux/amd64
     environment:
       VERIFIER_TRUSTVALIDATOR_SERVICEURL: http://trust:8080/trust
+      # Spring binds a complete second entry. Without a bank certificate the
+      # application disables this use and the verifier only has the basic JWT.
+      VERIFIER_INTENDEDUSES_1_ID: acw_bank
+      VERIFIER_INTENDEDUSES_1_DESCRIPTION: ACW sandbox bank application
+      VERIFIER_INTENDEDUSES_1_REGISTRATIONCERTIFICATE: ${ACW_BANK_REGISTRATION_JWS:-${ACW_REGISTRATION_JWS}}
       # In v0.12.0 the built-in status client does not verify the JWT signature.
       # Keep the verifier offline. ACW requires a separate signed status check.
       VERIFIER_VALIDATION_STATUSCHECK_ENABLED: "false"

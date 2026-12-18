@@ -114,6 +114,9 @@ def registration(path):
 PROFILES = {
     "pid_name": [["family_name"], ["given_name"]],
     "identity": [["birthdate"], ["family_name"], ["given_name"]],
+    "bank": [["address", "country"], ["address", "locality"], ["address", "postal_code"],
+             ["address", "street_address"], ["birthdate"], ["family_name"], ["given_name"],
+             ["nationalities"], ["place_of_birth", "locality"]],
     "age_over_18": [["age_equal_or_over", "18"]],
 }
 
@@ -219,6 +222,7 @@ def matching_key(path, access):
 
 def prepare(args, access, jws):
     bundled = getattr(args, "dyou", False)
+    check(registered_profile(jws) != "bank", "A bank registration is additional to the identity bundle.")
     check(re.fullmatch(ORIGIN, args.app), "Use an HTTPS app origin.")
     if bundled:
         check(args.hub_ca_dir and args.wallet != args.app and not args.trust and not args.issuer_leaf,

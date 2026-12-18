@@ -15,7 +15,7 @@ from reportlab.graphics.barcode import qrencoder
 
 from access import Strict
 from storage import PROFILES, SESSION_TTL, digest, iso
-from verifier import VerifierError
+from verifier import BANK_CLAIMS, VerifierError
 
 SYNTHETIC = {"given_name":"Erika", "family_name":"Mustermann", "birth_date":"1983-08-12",
              "age_over_18":True}
@@ -61,10 +61,16 @@ def qr_data(url):
     return "data:image/svg+xml;base64,"+base64.b64encode(svg.encode()).decode()
 
 
+def requested_claims(row):
+    if "scenario" in row.keys() and row["scenario"] == "prefill_full":
+        return BANK_CLAIMS
+    return PROFILES[row["kind"]]
+
+
 def public_view(row):
     # Never include reference, workspace key, wallet response, or submitted claims here.
     info = {"provider":row["provider"], "type":row["kind"], "status":row["status"],
-            "required_claims":PROFILES[row["kind"]], "expires_at":iso(row["expires"])}
+            "required_claims":requested_claims(row), "expires_at":iso(row["expires"])}
     if "scenario" in row.keys():
         info["scenario"] = row["scenario"]
     if row["provider"] == "simulator" and row["status"] == "pending":
@@ -131,7 +137,7 @@ def router(store, verifier, demos):
             binding = Binding(state, digest(browser), language=body.language)
             store.transactions[sid] = binding
         try:
-            tx = verifier.start(PROFILES[row["kind"]], store.base_url + "/return#" + state + ".{RESPONSE_CODE}")
+            tx = verifier.start(requested_claims(row), store.base_url + "/return#" + state + ".{RESPONSE_CODE}")
         except VerifierError:
             with store.write() as db:
                 if store.transactions.get(sid) is binding:
@@ -161,7 +167,7 @@ def router(store, verifier, demos):
             binding.attempts += 1
         try:
             tx = binding.tx
-            outcome = verifier.poll(tx.transaction_id, tx.nonce, PROFILES[row["kind"]], body.code)
+            outcome = verifier.poll(tx.transaction_id, tx.nonce, requested_claims(row), body.code)
             status = {"verified":"sandbox_verified", "pending":"pending", "declined":"declined",
                       "expired":"expired"}.get(outcome.status, "failed")
             claims = outcome.claims

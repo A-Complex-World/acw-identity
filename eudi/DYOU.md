@@ -21,6 +21,34 @@ Deploy a **Docker Compose** service from the repository root using [eudi/dyou.co
 
 Check that the verifier stays on the private network, including after any automatic network changes by Dokploy. Do not expose `/ui/`, `/utilities/`, `/trust`, `/pid` or `/ready`. The wallet proxy only forwards request-object retrieval and response submission. It strips incoming cookies and authorization headers. Port 8765 continues to serve the separate prototype.
 
+## Optional bank application
+
+The basic bank form uses the original three-field `ACW_REGISTRATION_JWS`. For the extended form create a **separate** Sandbox credential request and registration certificate for the German SD JWT VC (`urn:eudi:pid:de:1`). Use the [German PID mappings](https://preprod.pid-provider.bundesdruckerei.de/credential-claims) and the [official presentation example](https://bmi.usercontent.opencode.de/eudi-wallet/developer-guide/rp/guide/presentation/pid_presentation/). The request must describe a simulated bank application and the display of test details on the initiating screen. Enter one path per line.
+
+```text
+given_name
+family_name
+birthdate
+address,street_address
+address,postal_code
+address,locality
+address,country
+nationalities
+place_of_birth,locality
+```
+
+Check the additional certificate against the current access leaf and pinned sandbox CAs before configuring it.
+
+```sh
+python eudi/prepare.py --access /private/rp/access.cer \
+  --registration /private/rp/bank.jwt --hub-ca-dir /private/hub-ca \
+  check-registration --expect-profile bank
+```
+
+Add **only** `ACW_BANK_REGISTRATION_JWS` with the new compact JWT as a single line to the Compose runtime settings. Keep the existing registration and keystore. Redeploy the d-you Compose service so Identity and the private verifier both pick up the change. The optional profile uses the verifier's second intended use, `acw_bank`. Once enabled, `GET /showcase/access` includes `bank_full: true`. The app uses that flag to show an extra checkbox before creating the QR. The operator must verify the registration and scope separately. Removing the variable and redeploying restores the three-field form.
+
+Both QR options work for **Antrag mit d-you ausfüllen**. A full request requires every registered field. Only a fresh, explicit basic request uses the old certificate. Ordinary KYC checks, age checks and supplier checks keep their existing request and never ask for the extra fields. See the [presenter guide](../SHOWCASE.md) for what appears on screen.
+
 ## Trial
 
 - Check `https://kyc-dev.d0mains.xyz/healthz` shows `eudi_sandbox` and `test_only: true`. This checks the app and SQLite. Also confirm the private trust container is healthy and the verifier is running.

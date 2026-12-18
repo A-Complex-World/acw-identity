@@ -22,6 +22,9 @@ if(!pickup && new URLSearchParams(location.search).get('lang')==='de') useGerman
 history.replaceState(null,'',location.pathname);
 let interval, refresh, requesting = false, closed = false, busy = false;
 const labels = {given_name:t('First name','Vorname'),family_name:t('Last name','Nachname'),
+  street_address:t('Street and number','Straße und Hausnummer'),postal_code:t('Postcode','PLZ'),
+  locality:t('City','Wohnort'),country:t('Country','Land'),birth_place:t('Place of birth','Geburtsort'),
+  nationalities:t('Nationality','Staatsangehörigkeit'),
   birth_date:t('Date of birth','Geburtsdatum'),age_over_18:t('18 or older','18 oder älter')};
 const outcomes = {
   simulated:['Simulation complete','You shared sample data with the ACW test console. No real identity was checked.'],
@@ -143,6 +146,10 @@ async function openSession(){
   if(info.scenario) {
     const purpose = {
       bank:t('Confirm your test identity for a sample bank application.', 'Bestätigen Sie Ihre Testidentität für einen fiktiven Kontoantrag.'),
+      prefill:t('Your test name and birth date will appear on the screen that started the bank application. Only approve your own request.',
+        'Ihr Testname und Ihr Geburtsdatum erscheinen auf dem Bildschirm, auf dem Sie den Kontoantrag gestartet haben. Bestätigen Sie nur Ihre eigene Anfrage.'),
+      prefill_full:t('All test details below will appear on the screen that started the bank application. Only approve your own request.',
+        'Alle folgenden Testdaten erscheinen auf dem Bildschirm, auf dem Sie den Kontoantrag gestartet haben. Bestätigen Sie nur Ihre eigene Anfrage.'),
       shop:t('ACW checks the test birth date. The shop receives only the 18+ result.',
         'ACW prüft das Geburtsdatum des Testausweises. Der Shop erhält nur das Ergebnis für 18+.'),
       supplier:t('Confirm your personal test identity. Company and mandate are simulated.',

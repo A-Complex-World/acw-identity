@@ -19,6 +19,8 @@ const paths = {
   shield: 'M12 2l8 3v6q0 7-8 11Q4 18 4 11V5zM8 11l3 3 5-5',
   wallet: 'M20 8H5a2 2 0 0 1 0-4h13v4M3 6v12a2 2 0 0 0 2 2h15V8m0 4h-5a2 2 0 0 0 0 4h5',
   check: 'M5 12l5 5L20 6',
+  eye: 'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  hide: 'M3 3l18 18M6 6Q3 8 2 12q5 8 13 6M10 5q7-2 12 7l-3 4M10 10a3 3 0 0 0 4 4',
   minus: 'M5 12h14', plus: 'M5 12h14M12 5v14',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
   qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v4m-7 3h4m3 0h.01',
@@ -33,8 +35,8 @@ const info = () => ({
   bank: {
     sector: t('Banking · KYC','Banking · KYC'),
     title: t('Konto eröffnen','Open an account'),
-    hook: t('Identität per Wallet bestätigen und den Kontoantrag zur Prüfung einreichen.',
-      'Confirm your identity by wallet and submit an account application for review.'),
+    hook: t('Kontoantrag per Wallet ausfüllen und die eigene Debitkarte gestalten.',
+      'Fill in a bank application with your wallet and personalise your debit card.'),
     brand: 'Nordufer', product: t('Girokonto','Current account'),
     request: t('Identität bestätigen','Confirm your identity'),
     detail: t('Für Ihren Antrag brauchen wir Ihren Vor- und Nachnamen und Ihr Geburtsdatum.',
@@ -83,12 +85,17 @@ const order = 24000;
 const mandates = [50000, 10000];
 const ageProofs = [true, false];
 const supplier = 'Kant Metallbau GmbH';
+const sample = {given_name:'Erika', family_name:'Mustermann', birth_date:'1983-08-12',
+  street_address:'Musterweg 14',postal_code:'10115',locality:'Berlin',country:'DE',
+  birth_place:'Köln',nationalities:['DE']};
 let scene, phase, choice, quantity, live, current, timer, error, busy;
 const workspace = entry.get('workspace');
 let presenter = null;
 let access = {dyou:false, unlocked:false};
-let direct = false;
-const workspaceRun = () => scene==='bank' && !!presenter && !direct;
+let direct = false, prefill = false, extended = false;
+let application = null, expiryTimer;
+const scenario = () => prefill ? (extended?'prefill_full':'prefill') : scene;
+const workspaceRun = () => scene==='bank' && !!presenter && !direct && !prefill;
 const sandbox = () => access.dyou || presenter?.provider === 'eudi_sandbox';
 const smallScreen = () => window.matchMedia('(max-width: 759px)').matches;
 const guide = () => '/showcase/setup' + (english?'#lang=en':'');
@@ -137,6 +144,7 @@ function gallery() {
 }
 
 function product(c) {
+  if (application) return cardPreview();
   let summary;
   if (scene==='bank') {
     summary = facts([[t('Kontomodell','Plan'),'Nordufer Direkt'],
@@ -157,6 +165,9 @@ function product(c) {
 function disclosure() {
   const data = t('A Complex World GmbH fragt Vorname, Nachname und Geburtsdatum aus dem Testausweis ab. ',
     'A Complex World GmbH requests first name, last name and birth date from your test ID. ');
+  if (prefill) return data + (extended?t('Hinzu kommen Wohnanschrift, Staatsangehörigkeit und Geburtsort. ',
+    'It also requests home address, nationality and place of birth. '):'') + t('Nach Freigabe erscheinen diese Testdaten für zwei Minuten in Ihrem Antrag auf diesem Bildschirm. Verwenden Sie nur Ihren eigenen Code.',
+    'After approval, your application shows these test details on this screen for two minutes. Only scan your own code.');
   if (!live && presenter && scene==='bank' && access.dyou) return data + t('Für die KYC-Prüfung in der Konsole wählen Sie „Kamera & Browser“.','Choose “Camera & browser” for KYC review in the console.');
   if (workspaceRun()) return data + t('Dieser Testfall wird im aktiven Arbeitsbereich angelegt. Die Angaben bleiben auf diesem Bildschirm verborgen.',
     'This creates a test in the active workspace. This screen hides those values.');
@@ -170,6 +181,17 @@ function disclosure() {
 
 function intro(c) {
   const available = workspaceRun() || access.dyou;
+  if (scene==='bank' && access.dyou) return `
+    <h1>${t('Konto eröffnen','Open an account')}</h1>
+    <p>${t('Ihre Wallet füllt den Kontoantrag aus. Sie prüfen die Angaben und wählen Ihre Kartenfarbe.',
+      'Your wallet fills in the application. Review the details and choose your card colour.')}</p>
+    <div class="controls">
+      ${button('prefill',t('Antrag mit d-you ausfüllen','Fill in with d-you'),'qr')}
+      ${button('live',t('Nur Identität prüfen','Verify identity only'),'shield','secondary')}
+      ${button('simulate',t('Ohne App simulieren','Simulate without an app'),'','text-link')}
+    </div>
+    <p class="fine">${t('Nur Testausweise verwenden. Bei „Nur Identität prüfen“ bleiben die Daten auf diesem Bildschirm verborgen.',
+      'Use test IDs only. “Verify identity only” keeps your details off this screen.')}</p>`;
   const start = available ? button('live',sandbox() ? t('Mit d-you prüfen · QR-Code','Verify with d-you · QR code') : t('ACW Simulator öffnen','Open ACW Simulator'), sandbox()?'qr':'wallet') : '';
   return `<h1>${c.request}</h1><p>${c.detail}</p>
     <div class="controls">${start}
@@ -179,7 +201,62 @@ function intro(c) {
       t('Der ACW Simulator legt einen Testfall in der Konsole an.','The ACW Simulator creates a test case in the console.')}</p>` : ''}`;
 }
 
+function cardPreview() {
+  const colours = {pine:t('Tanne','Pine'),ink:t('Tinte','Ink'),berry:t('Brombeere','Berry')};
+  const {given_name, family_name, hidden, colour} = application;
+  const name = hidden ? '•••••  ••••••••' : esc(given_name+' '+family_name);
+  return `<aside class="card-preview">
+    <div class="debit ${colour}">
+      <div class="card-logo"><b>Nordufer</b><span>DEBIT</span></div>
+      <div class="card-holder"><bdi>${name}</bdi><span>DEMO</span></div>
+    </div>
+    <div class="finishes" role="group" aria-label="${t('Kartenfarbe','Card colour')}">
+      <span>${t('Kartenfarbe','Card colour')} · <strong>${colours[colour]}</strong></span>
+      ${Object.entries(colours).map(([key,label])=>`<button data-colour="${key}" class="${key}"
+        aria-label="${label}" aria-pressed="${colour===key}">${colour===key?icon('check'):''}</button>`).join('')}
+    </div>
+  </aside>`;
+}
+
+function displayDate(value) {
+  return new Intl.DateTimeFormat(english?'en-GB':'de-DE',
+    {year:'numeric',month:english?'short':'2-digit',day:'2-digit',timeZone:'UTC'}).format(new Date(value));
+}
+
+function bankFields(data) {
+  const rows = [[t('Vorname','First name'),data.given_name],[t('Nachname','Last name'),data.family_name],
+    [t('Geburtsdatum','Date of birth'),displayDate(data.birth_date)]];
+  if (data.nationalities) {
+    const countries = new Intl.DisplayNames([english?'en':'de'],{type:'region'});
+    rows.push([t('Geburtsort','Place of birth'),data.birth_place],
+      [t('Staatsangehörigkeit','Nationality'),data.nationalities.map(code=>countries.of(code)).join(', ')],
+      [t('Wohnanschrift','Home address'),`${data.street_address}, ${data.postal_code} ${data.locality}, ${countries.of(data.country)}`]);
+  }
+  return rows;
+}
+
+function applicationForm() {
+  const {hidden} = application;
+  const field = value => `<bdi>${hidden?'••••••••':esc(value)}</bdi>${icon('check')}`;
+  return `<div class="source">${icon('shield')}${live?t('Testausweis bestätigt','Test ID verified'):t('Simulierte Testdaten','Simulated details')}</div>
+    <h1>${t('Ihr Kontoantrag','Your application')}</h1>
+    <p>${t('Bitte prüfen Sie die übernommenen Angaben.','Please review the details filled in from your wallet.')}</p>
+    <div class="received application-fields">${facts(bankFields(application).map(([label,value])=>[label,field(value)]))}</div>
+    <div class="privacy">
+      ${button('privacy',hidden?t('Daten anzeigen','Show details'):t('Daten verbergen','Hide details'),hidden?'eye':'hide','plain')}
+      <span aria-live="off">${t('Löschung in','Clears in')} <span id="remaining">${timeLeft()}</span></span>
+    </div>
+    <div class="controls">${button('finish',t('Testantrag einreichen','Submit test application'))}</div>`;
+}
+
 function result(c) {
+  if (application) return applicationForm();
+  if (phase==='loading') return `<h1>${t('Antrag wird ausgefüllt …','Filling in your application…')}</h1>`;
+  if (phase==='cleared' || phase==='unavailable') return `<span class="seal">${icon('clock')}</span>
+    <h1>${phase==='cleared'?t('Testdaten gelöscht','Test details cleared'):t('Daten nicht verfügbar','Details unavailable')}</h1>
+    <p>${t('Es wurde kein Antrag eingereicht. Starten Sie die Demo neu, um den Antrag noch einmal auszufüllen.',
+      'No application was submitted. Restart the demo to fill in the form again.')}</p>
+    <div class="controls">${button('reset',t('Neu starten','Restart'),'reset')}</div>`;
   if (phase==='declined' || phase==='blocked' || phase==='failed' || phase==='expired' || phase==='cancelled') {
     const messages = {
       declined:[t('Freigabe abgelehnt','Sharing declined'),t('Es wurden keine Daten geteilt.','No data was shared.')],
@@ -233,13 +310,13 @@ function scenePage() {
   return `<div class="frame experience ${scene}">
     <div class="breadcrumb">${button('home',t('Alle Demos','All demos'),'back','plain')}
       <span>${c.sector}</span></div>
-    <section class="store">
+    <section class="store${application?' filled':''}">
       <div class="store-top"><div class="wordmark"><i></i>${c.brand}</div>
         <span class="mode">${label}</span></div>
       <div class="store-body">
         ${product(c)}
         <div class="process">
-          <div class="steps">${[c.product,t('Nachweis','Proof'),t('Ergebnis','Result')].map((s,i)=>
+          <div class="steps">${[c.product,t('Nachweis','Proof'),application?t('Antrag','Application'):t('Ergebnis','Result')].map((s,i)=>
             `<span class="${i<2 || phase!=='start' ? 'past' : ''}">${s}</span>`).join('')}</div>
           <div aria-live="polite">${phase==='start'?intro(c):result(c)}</div>
         </div>
@@ -251,8 +328,7 @@ function scenePage() {
 }
 
 function evidence() {
-  const rows = scene==='bank' ? [[t('Vorname','First name'),'Erika'],[t('Nachname','Last name'),'Mustermann'],
-    [t('Geburtsdatum','Date of birth'),english?'12 Aug 1983':'12.08.1983']] :
+  const rows = scene==='bank' ? bankFields(sample).map(([k,v])=>[k,esc(v)]) :
     scene==='shop' ? [[t('18 oder älter','18 or older'),ageProofs[choice]?t('Ja','Yes'):t('Nein','No')]] :
     [[t('Firma','Company'),supplier],[t('Registerkennung','Registry ID'),'DE-DEMO-0482'],
       [t('Vertretung','Representative'),live?t('Testperson · d-you','Test user · d-you'):'Erika Mustermann'],[t('Vollmacht bis','Authority up to'),money(mandates[choice])]];
@@ -311,6 +387,8 @@ function walletBody() {
   const phone = sandbox() && !direct && smallScreen();
   if (!current?.ticket && !current?.qr) return `<h2 id="dialog-title">${sandbox()?t('Testausweis bereithalten','Have your test ID ready'):t('Testfall starten','Start a test case')}</h2>
     ${methods()}
+    ${prefill && access.bank_full?`<label class="extra-fields"><input id="extended" type="checkbox" ${extended?'checked':''}>
+      ${t('Anschrift, Staatsangehörigkeit und Geburtsort übernehmen','Include home address, nationality and place of birth')}</label>`:''}
     <p>${disclosure()}</p>
     ${workspaceRun() && presenter.hooks?`<p class="warning">${t('Der konfigurierte Webhook erhält den Sitzungsstatus.','The configured webhook will receive session status updates.')}</p>`:''}
     <div class="controls">${button('create',phone?t('Prüfung starten','Start check'):
@@ -327,6 +405,8 @@ function walletBody() {
         'On iPhone, use Camera. In Safari choose “Continue on this phone”, then “Open d-you”.');
   return `<h2 id="dialog-title">${heading}</h2>
     ${phone?'':image}
+    ${prefill?`<p class="prefill-warning">${t('Nach Freigabe erscheinen Ihre angeforderten Testdaten hier im Antrag.',
+      'Approving will display the requested test details here in the application.')}</p>`:''}
     ${sandbox()?`<p>${instructions}</p>`:''}
     ${direct?'':`<a class="${phone?'primary':'secondary'}" target="_blank" rel="noopener noreferrer" href="${esc(current.url)}">${sandbox()?t('Auf diesem Gerät öffnen','Open on this device'):t('Im Simulator öffnen','Open in simulator')}${icon('arrow')}</a>`}
     ${phone?`<details class="other-phone"><summary>${t('Kamera-QR für ein zweites Gerät','Camera QR for another device')}</summary>${image}</details>`:''}
@@ -359,12 +439,14 @@ function draw() {
 }
 
 function show(key) {
+  clearApplication();
   scene = cases.includes(key) ? key : null;
   phase='start';
   choice=0;
   quantity=1;
   live=false;
   direct=false;
+  prefill=false;
   current=null;
   error=false;
   draw();
@@ -378,11 +460,53 @@ function dismissDialog() {
 }
 
 function conclude(next) {
+  if (next!=='shared') clearApplication();
   if (current) current={reference:current.reference};
   dismissDialog();
   phase=next;
   draw();
-  if (window.innerWidth < 760) document.querySelector('.process').scrollIntoView({block:'start'});
+  if (window.innerWidth < 760) document.querySelector(application?'.store':'.process').scrollIntoView({block:'start'});
+}
+
+function clearApplication() {
+  clearInterval(expiryTimer);
+  application=null;
+}
+
+function timeLeft() {
+  const seconds=Math.max(0, Math.ceil((application.until-Date.now())/1000));
+  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
+
+function checkExpiry() {
+  if (!application) return;
+  if (Date.now()>=application.until) return conclude('cleared');
+  $('remaining').textContent=timeLeft();
+}
+
+function presentApplication(details) {
+  application={...details,hidden:document.hidden,colour:'pine',until:Date.now()+120000};
+  conclude('shared');
+  expiryTimer=setInterval(checkExpiry,1000);
+}
+
+async function loadApplication() {
+  const {id,nonce}=current;
+  conclude('loading');
+  const waiting=current;
+  try {
+    const data=await api('/showcase/prefill',{id,nonce});
+    if (waiting!==current) return;
+    if (![data.given_name,data.family_name,data.birth_date].every(v=>typeof v==='string' && v.trim()) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(data.birth_date) || !Number.isFinite(Date.parse(data.birth_date))) throw new Error();
+    if (extended && (![data.street_address,data.postal_code,data.locality,data.birth_place].every(v=>typeof v==='string' && v.trim()) ||
+        !Array.isArray(data.nationalities) || !data.nationalities.length ||
+        ![data.country,...data.nationalities].every(v=>typeof v==='string' && /^[A-Z]{2}$/.test(v)))) throw new Error();
+    if (!extended && data.nationalities) throw new Error();
+    presentApplication(data);
+  } catch {
+    if (waiting===current) conclude('unavailable');
+  }
 }
 
 // Only the console shortcut opts the bank demo into a workspace.
@@ -415,11 +539,12 @@ async function enablePresenter() {
 function handleStatus(result) {
   const {status} = result;
   if (result.provider!==(workspaceRun()?presenter.provider:'eudi_sandbox') || result.type!=='identity' ||
-      (!workspaceRun() && (result.scenario!==scene || result.id!==current.id ||
+      (!workspaceRun() && (result.scenario!==scenario() || result.id!==current.id ||
         result.method!==(direct?'direct':'camera')))) throw new Error();
   if (status==='pending') return false;
   const passed = status===(sandbox()?'sandbox_verified':'simulated');
   if (!passed) conclude(['expired','declined','failed','cancelled'].includes(status)?status:'failed');
+  else if (prefill) loadApplication();
   else if (workspaceRun()) conclude('done');
   else if (scene==='shop') {
     if (typeof result.age_ok!=='boolean') conclude('failed');
@@ -442,8 +567,8 @@ function failure(e) {
 async function poll(session) {
   if (session!==current || !dialog.open || busy) return;
   try {
-    // The hosted view contains no wallet claim values. Never request the
-    // operator's verification detail endpoint from the presentation screen.
+    // Status responses never include wallet details. Only an explicit bank
+    // prefill can request its own fields through the single-use endpoint.
     const result=workspaceRun()?await api('/flow/view',{ticket:session.ticket}):
       await api('/showcase/status',{id:session.id});
     if (session!==current || !dialog.open || busy) return;
@@ -464,7 +589,7 @@ async function create() {
   drawDialog();
   try {
     const s=workspaceRun()?await api('/v1/verifications',{type:'identity',reference:current.reference},current.reference):
-      await api('/showcase/start',{scenario:scene,nonce:current.nonce,method:direct?'direct':'camera'});
+      await api('/showcase/start',{scenario:scenario(),nonce:current.nonce,method:direct?'direct':'camera'});
     if ((workspaceRun() && s.reference!==current.reference) || !/^vrf_[\w-]{24}$/.test(s.id)) throw new Error();
     current.id=s.id;
     if (handleStatus(s)) return;
@@ -510,6 +635,7 @@ async function closeWallet(switchMethod=false) {
     dismissDialog();
     live=false;
     direct=false;
+    prefill=false;
     current=null;
     error=false;
     draw();
@@ -517,11 +643,25 @@ async function closeWallet(switchMethod=false) {
 }
 
 stage.addEventListener('click', event=>{
-  const action=event.target.closest('button')?.dataset.action;
+  const target=event.target.closest('button');
+  const action=target?.dataset.action;
+  if (application && Date.now()>=application.until) return conclude('cleared');
+  if (application && target?.dataset.colour) {
+    application.colour=target.dataset.colour;
+    stage.querySelector('.card-preview').outerHTML=cardPreview();
+    stage.querySelector('[data-colour][aria-pressed=true]').focus({preventScroll:true});
+    return;
+  }
   if (!action || dialog.open) return;
   if (cases.includes(action)) return show(action);
   if (action==='home') return show(null);
   if (action==='reset') return show(scene);
+  if (action==='privacy' && application) {
+    application.hidden=!application.hidden;
+    refreshApplication();
+    stage.querySelector('[data-action="privacy"]').focus({preventScroll:true});
+    return;
+  }
   if (action==='finish' && phase==='shared') return conclude('done');
   if (action==='mandate' && phase==='mandate') {
     choice=Number($('mandate').value);
@@ -533,8 +673,10 @@ stage.addEventListener('click', event=>{
     draw();
     stage.querySelector('[data-action="'+action+'"]:enabled')?.focus({preventScroll:true});
   }
-  if (action==='simulate' || action==='live') {
-    live=action==='live';
+  if (action==='simulate' || action==='live' || action==='prefill') {
+    prefill=action==='prefill' && scene==='bank' && access.dyou;
+    extended=prefill && !!access.bank_full;
+    live=action==='live' || prefill;
     direct=live && access.dyou && !smallScreen();
     drawDialog();
   }
@@ -564,6 +706,12 @@ dialog.addEventListener('submit',async e=>{
   finally { busy=false; drawDialog(); }
 });
 dialog.addEventListener('change',e=>{
+  if (e.target.id==='extended' && prefill && !current) {
+    extended=e.target.checked;
+    drawDialog();
+    $('extended').focus({preventScroll:true});
+    return;
+  }
   if (e.target.name!=='profile') return;
   choice=Number(e.target.value);
   $('evidence').innerHTML=evidence();
@@ -584,9 +732,24 @@ dialog.addEventListener('click',e=>{
   if (live) return;
   if (action==='decline') conclude('declined');
   if (action==='share') {
-    const accepted=scene==='bank' || (scene==='shop'?ageProofs[choice]:mandates[choice]>=order);
+    if (scene==='bank') return presentApplication(sample);
+    const accepted=scene==='shop'?ageProofs[choice]:mandates[choice]>=order;
     conclude(accepted?'shared':'blocked');
   }
+});
+function refreshApplication() {
+  stage.querySelector('.card-preview').outerHTML=cardPreview();
+  stage.querySelector('.process [aria-live]').innerHTML=applicationForm();
+}
+document.addEventListener('visibilitychange',()=>{
+  checkExpiry();
+  if (document.hidden && application && !application.hidden) {
+    application.hidden=true;
+    refreshApplication();
+  }
+});
+window.addEventListener('pagehide',()=>{
+  if (application || phase==='loading') show(scene);
 });
 window.addEventListener('pageshow',e=>{ if (e.persisted) location.reload(); });
 show(entry.get('demo'));

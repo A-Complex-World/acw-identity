@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from verifier import Outcome, Verifier, VerifierError, _issuer_failure
+from verifier import BANK_CLAIMS, Outcome, Verifier, VerifierError, _filter, _issuer_failure
 
 CID = "x509_hash:" + "C" * 43
 TX = "transaction" + "A" * 32
@@ -122,6 +122,42 @@ class VerifierTests(unittest.TestCase):
                        {"EUDI_ISSUER_CERT_SHA256":"a"*64}, {"EUDI_VERIFIER_URL":"http://other:8080"}):
             with self.assertRaises(VerifierError):
                 Verifier({**env, **update})
+
+    def test_bank_fields_only_with_separate_intended_use(self):
+        configured = dict(self.env,EUDI_TRUST_MODE="dyou",EUDI_PROFILE="identity",
+                          EUDI_ISSUER_CERT_SHA256="",EUDI_VERIFIER_URL="http://verifier:8080")
+        with self.assertRaises(VerifierError):
+            Verifier(configured).start(BANK_CLAIMS)
+        bank = Verifier(dict(configured,EUDI_BANK_INTENDED_USE_ID="acw_bank"))
+        with patch.object(bank,"_request",return_value=(200,INIT)) as request:
+            with self.assertRaises(VerifierError):
+                bank.start(BANK_CLAIMS[:-1])
+            bank.start(BANK_CLAIMS)
+            body = request.call_args.kwargs["body"]
+            self.assertEqual(body["intended_use_id"],"acw_bank")
+            paths = [c["path"] for c in body["dcql_query"]["credentials"][0]["claims"]]
+            self.assertEqual(paths,[["given_name"],["family_name"],["birthdate"],["address","street_address"],
+                                    ["address","postal_code"],["address","locality"],["address","country"],
+                                    ["nationalities"],["place_of_birth","locality"]])
+            bank.start(CLAIMS)
+            self.assertEqual(request.call_args.kwargs["body"]["intended_use_id"],"id-1")
+
+    def test_nested_bank_claims_fail_closed_and_preserve_postcode(self):
+        address = dict(country="DE",street_address="Musterstraße 7",postal_code="01067",locality="Dresden")
+        payload = dict(PID,address=address,nationalities=["DE","FR"],place_of_birth={"locality":"Köln"})
+        outcome = _filter(payload,BANK_CLAIMS,PID["vct"])
+        self.assertEqual(outcome.status,"verified")
+        self.assertEqual(set(outcome.claims),set(BANK_CLAIMS))
+        self.assertEqual(outcome.claims["postal_code"],"01067")
+        self.assertEqual(outcome.claims["nationalities"],["DE","FR"])
+        self.assertEqual(outcome.claims["birth_place"],"Köln")
+        self.assertEqual(set(_filter(payload,CLAIMS,PID["vct"]).claims), set(CLAIMS))
+        for invalid in (dict(address={}),dict(address=dict(address,country="Germany")),
+                        dict(address=dict(address,postal_code=1067)),dict(place_of_birth={"locality":""}),
+                        dict(nationalities=[]),dict(nationalities="DE"),dict(nationalities=["DE",None])):
+            result = _filter({**payload,**invalid},BANK_CLAIMS,PID["vct"])
+            self.assertEqual(result.status,"failed")
+            self.assertFalse(result.claims)
 
     def test_dyou_openid4vp_preserves_browser_binding(self):
         verifier = Verifier(dict(self.env, EUDI_TRUST_MODE="dyou", EUDI_PROFILE="identity",

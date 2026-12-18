@@ -79,6 +79,15 @@ class HubChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digital signatures"):
             prepare.leaf(path)
 
+    def test_separate_bank_scope_is_exact(self):
+        claims = self.body["credentials"][0]["claim"]
+        claims.extend({"path":p} for p in (["address","street_address"],["address","postal_code"],
+            ["address","locality"],["address","country"],["nationalities"],["place_of_birth","locality"]))
+        self.assertEqual(self.verify(),"bank")
+        claims.append({"path":["email"]})
+        with self.assertRaisesRegex(ValueError,"Unsupported"):
+            self.verify()
+
     def test_wrong_organisation(self):
         self.body["sub"] = "Another-RP"
         with self.assertRaisesRegex(ValueError, "organisation"):

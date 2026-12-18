@@ -5,16 +5,20 @@ from datetime import date
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from showcase import DEMO_TTL, DIRECT_TTL, adult
+from showcase import DEMO_TTL, DIRECT_TTL, PREFILL_TTL, adult
 from tests.test_platform import Base, SESSIONS, WS
 from tests.test_verifier import CID, WALLET
-from verifier import Outcome, Transaction, VerifierError
+from verifier import BANK_CLAIMS, Outcome, Transaction, VerifierError
 
 MANAGE = "/admin/demo-password"
 UNLOCK = "/showcase/unlock"
 START = "/showcase/start"
 STATUS = "/showcase/status"
 CANCEL = "/showcase/cancel"
+PREFILL = "/showcase/prefill"
+DETAILS = {"given_name":"Ada","family_name":"Müller","birth_date":"1994-11-28"}
+FULL = {**DETAILS,"birth_place":"Bonn","nationalities":["DE","FR"],"street_address":"Musterweg 1",
+        "postal_code":"04103","locality":"Leipzig","country":"DE"}
 
 
 class Demos(Base):
@@ -141,8 +145,81 @@ class Demos(Base):
         with patch.object(self.app.state.verifier,"start",return_value=tx) as start:
             response = (client or self.op).post(START,json=body)
             response.raise_for_status()
-            start.assert_called_once_with(["given_name","family_name","birth_date"])
+            start.assert_called_once_with(BANK_CLAIMS if scene=="prefill_full" else list(DETAILS))
         return body, response.json()
+
+    def test_selective_prefill_is_single_use_and_bound_to_browser_and_nonce(self):
+        password = self.issue()
+        self.unlock(self.guest,password)
+        self.unlock(self.phone,password)
+        for scene in ("bank", "prefill"):
+            start,info = self.direct(scene,self.guest)
+            session = {"id":info["id"]}
+            request = dict(session,nonce=start["nonce"])
+            self.assertEqual(self.guest.post(PREFILL,json=request).status_code,404)
+            with patch.object(self.app.state.verifier,"poll",return_value=Outcome("verified",DETAILS)):
+                outcome = self.guest.post(STATUS,json=session)
+            self.assertEqual(outcome.json()["status"],"sandbox_verified")
+            self.assertNotIn("Müller",outcome.text)
+            self.assertEqual(self.guest.post(START,json=start).json(),outcome.json())
+            self.assertEqual(self.guest.post(CANCEL,json=session).json(),outcome.json())
+            for other in (self.phone,self.op):
+                self.assertEqual(other.post(PREFILL,json=request).status_code,404)
+            wrong = dict(request,nonce=str(uuid.uuid4()))
+            self.assertEqual(self.guest.post(PREFILL,json=wrong).status_code,404)
+            if scene == "prefill":
+                response = self.guest.post(PREFILL,json=request)
+                self.assertEqual(response.headers["cache-control"],"no-store")
+                self.assertEqual(response.json(),DETAILS)
+            self.assertEqual(self.guest.post(PREFILL,json=request).status_code,404)
+        self.assertFalse(self.store.claims)
+        self.assertEqual(self.op.get(SESSIONS,headers=WS).json()["total"],0)
+
+    def test_prefill_expiry_refusal_invalid_claims_and_revocation(self):
+        self.unlock(self.guest,self.issue())
+        for outcome in (Outcome("declined"),Outcome("verified",FULL),Outcome("verified",DETAILS)):
+            body,info = self.direct("prefill",self.guest)
+            request = {"id":info["id"], "nonce":body["nonce"]}
+            with patch.object(self.app.state.verifier,"poll",return_value=outcome):
+                status = self.guest.post(STATUS,json={"id":info["id"]}).json()["status"]
+            if status == "sandbox_verified":
+                self.assertEqual(outcome.claims,DETAILS)
+                with patch("time.time",return_value=time.time()+PREFILL_TTL+1):
+                    self.assertEqual(self.guest.post(PREFILL,json=request).status_code,404)
+            self.assertEqual(self.guest.post(PREFILL,json=request).status_code,404)
+        body,info = self.direct("prefill",self.guest)
+        with patch.object(self.app.state.verifier,"poll",return_value=Outcome("verified",DETAILS)):
+            self.guest.post(STATUS,json={"id":info["id"]}).raise_for_status()
+        self.op.post(MANAGE,json={"action":"revoke"}).raise_for_status()
+        self.assertEqual(self.guest.post(PREFILL,json={"id":info["id"],"nonce":body["nonce"]}).status_code,401)
+
+    def test_extended_prefill_needs_separate_profile_and_stays_off_phone(self):
+        body = {"scenario":"prefill_full","nonce":str(uuid.uuid4())}
+        self.assertEqual(self.op.post(START,json=body).status_code,409)
+        self.env.update(EUDI_BANK_INTENDED_USE_ID="acw_bank")
+        self.build()
+        self.phone = self.browser()
+        self.assertTrue(self.op.get("/showcase/access").json()["bank_full"])
+        info = self.op.post(START,json=body).json()
+        ticket = {"ticket":urlsplit(info["verification_url"]).fragment}
+        self.assertEqual(self.phone.post("/flow/view",json=ticket).json()["required_claims"],list(BANK_CLAIMS))
+        tx = Transaction("tx","openid4vp://?test","nonce")
+        with patch.object(self.app.state.verifier,"start",return_value=tx) as start:
+            self.phone.post("/flow/choose",json=dict(ticket,action="wallet")).raise_for_status()
+        self.assertEqual(start.call_args.args[0],BANK_CLAIMS)
+        state = urlsplit(start.call_args.args[1]).fragment.split(".")[0]
+        with patch.object(self.app.state.verifier,"poll",return_value=Outcome("verified",FULL)) as poll:
+            phone = self.phone.post("/flow/pickup",json={"state":state,"code":"s"*24})
+        self.assertEqual(poll.call_args.args[2],BANK_CLAIMS)
+        for response in (phone,self.phone.post("/flow/view",json=ticket),self.op.post(STATUS,json={"id":info["id"]})):
+            self.assertEqual(response.json()["status"],"sandbox_verified")
+            self.assertNotIn("Musterweg",response.text)
+        request = {"id":info["id"],"nonce":body["nonce"]}
+        self.assertEqual(self.op.post(PREFILL,json=request).json(),FULL)
+        self.assertFalse(self.store.claims)
+        _, direct = self.direct("prefill_full")
+        with patch.object(self.app.state.verifier,"poll",return_value=Outcome("verified",DETAILS)):
+            self.assertEqual(self.op.post(STATUS,json={"id":direct["id"]}).json()["status"],"failed")
 
     def test_scanner_separation_and_replay(self):
         body, info = self.direct()

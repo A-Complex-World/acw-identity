@@ -58,8 +58,8 @@ function render() {
     <section>
       <h2><span>03</span>${t('Eine Demo ausprobieren','Try a demo')}</h2>
       <ol>
-        <li>${t('Wählen Sie in einer Demo „Mit d-you prüfen“. Geben Sie bei Bedarf das Demo-Passwort ein.',
-          'Choose “Verify with d-you” in a demo. Enter the demo password if prompted.')}</li>
+        <li>${t('Wählen Sie beim Kontoantrag „Antrag mit d-you ausfüllen“. Die Testdaten erscheinen nach Freigabe auf diesem Bildschirm. Für eine Prüfung ohne Anzeige wählen Sie „Nur Identität prüfen“. In den anderen Demos wählen Sie „Mit d-you prüfen“. Geben Sie bei Bedarf das Demo-Passwort ein.',
+          'For banking, choose “Fill in with d-you” to show test details on this screen after approval, or “Verify identity only” to keep them hidden. In other demos choose “Verify with d-you”. Enter the demo password if prompted.')}</li>
         <li>${t('Am Computer ist „d-you Scanner“ vorausgewählt. Wählen Sie „QR-Code erstellen“ und scannen Sie den Code direkt in der d-you Sandbox. Verwenden Sie nur einen vor Ort selbst gestarteten Code. Er gilt höchstens drei Minuten.',
           'On a computer, “d-you scanner” is selected by default. Choose “Create QR code” and scan inside d-you Sandbox. Only scan a code you started in person. It lasts up to three minutes.')}</li>
         <li>${t('Prüfen Sie A Complex World GmbH, Zweck und Testdaten in d-you. Bestätigen Sie nur dort. Die Demo zeigt das Ergebnis automatisch.',

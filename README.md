@@ -10,7 +10,7 @@ ACW Identity is a development application for testing customer onboarding with a
 
 Open `/showcase` for three German demos with an English switch. On the [d-you stack](eudi/DYOU.md), all three demos support scanning directly inside d-you Sandbox or with the phone camera and browser. Direct scans are isolated in-person demos. For the workspace bank review choose **Camera & browser** from the console’s **Customer demos** shortcut. Sign in as an operator or create a two-hour guest password under **Demo password** in the console. The public setup guide at `/showcase/setup` includes the iOS and Android sandbox links. Browser-only rehearsals remain available without signing in.
 
-The [presenter guide](SHOWCASE.md) explains what the wallet verifies, which steps are simulated, and how to revoke guest access.
+The [bank demo](SHOWCASE.md#nordufer--konto-eröffnen) can also fill in a fictional application and show a personalised debit card preview. Use **Verify identity only** to keep test details off the presentation screen. An [additional bank registration](eudi/DYOU.md#optional-bank-application) enables address, nationalities and place of birth. This only changes the isolated application demo. The [presenter guide](SHOWCASE.md) covers guest access, data visibility and rehearsals.
 
 ## Start on your computer
 

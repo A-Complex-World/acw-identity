@@ -19,7 +19,17 @@ from datetime import date
 from urllib.parse import urlencode, urlsplit
 
 _ID = re.compile(r"[A-Za-z0-9_-]{16,256}")
+_BANK_PATHS = {
+    "street_address": ["address", "street_address"],
+    "postal_code": ["address", "postal_code"],
+    "locality": ["address", "locality"],
+    "country": ["address", "country"],
+    "nationalities": ["nationalities"],
+    "birth_place": ["place_of_birth", "locality"],
+}
+BANK_CLAIMS = ("given_name", "family_name", "birth_date", *_BANK_PATHS)
 _PATHS = {
+    **_BANK_PATHS,
     "given_name": ["given_name"],
     "family_name": ["family_name"],
     "birth_date": ["birthdate"],
@@ -50,7 +60,7 @@ class Transaction:
 @dataclass(frozen=True)
 class Outcome:
     status: str
-    claims: dict[str, str | bool] = field(default_factory=dict, repr=False)
+    claims: dict[str, str | bool | list[str]] = field(default_factory=dict, repr=False)
     # Internal check label only. Never return this to the holder or workspace.
     step: str | None = field(default=None, compare=False, repr=False)
 
@@ -88,11 +98,12 @@ def _origin(value: str, *, public: bool) -> str:
     raise VerifierError("Invalid verifier origin")
 
 
-def _check_claims(claims):
+def _check_claims(claims, bank_enabled):
     if (not isinstance(claims, (list, tuple)) or not claims
             or any(not isinstance(k, str) or k not in _PATHS for k in claims)
             or len(set(claims)) != len(claims)
-            or ("age_over_18" in claims and len(claims) != 1)):
+            or ("age_over_18" in claims and len(claims) != 1)
+            or (any(k in _BANK_PATHS for k in claims) and (not bank_enabled or tuple(claims) != BANK_CLAIMS))):
         raise VerifierError("Unsupported PID query")
 
 
@@ -164,6 +175,13 @@ def _filter(payload: dict, claims, vct: str) -> Outcome:
         if name == "age_over_18":
             if value is not True:
                 return Outcome("failed", step="age_threshold")
+        elif name == "nationalities":
+            if (not isinstance(value, list) or not 1 <= len(value) <= 16
+                    or not all(isinstance(v, str) and re.fullmatch("[A-Z]{2}", v) for v in value)):
+                return Outcome("failed", step="nationalities")
+        elif name == "country":
+            if not isinstance(value, str) or not re.fullmatch("[A-Z]{2}", value):
+                return Outcome("failed", step="country")
         elif name == "birth_date":
             try:
                 if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
@@ -174,7 +192,7 @@ def _filter(payload: dict, claims, vct: str) -> Outcome:
                 return Outcome("failed", step="birthdate")
         elif (not isinstance(value, str) or not value.strip() or len(value) > 256
               or not value.isprintable()):
-            return Outcome("failed", step="name")
+            return Outcome("failed", step="bank_field" if name in _BANK_PATHS else "name")
         selected[name] = value
     return Outcome("verified", selected)
 
@@ -198,6 +216,10 @@ class Verifier:
         if mode not in ("leaf", "dyou"):
             raise VerifierError("Invalid EUDI_TRUST_MODE")
         self._dyou = mode == "dyou"
+        self._bank_use = env.get("EUDI_BANK_INTENDED_USE_ID", "")
+        if self._bank_use and (not self._dyou or self._bank_use != "acw_bank" or self._bank_use == self._use):
+            raise VerifierError("Use a separate bank registration on the d-you stack")
+        self.bank_enabled = bool(self._bank_use)
         pins = env.get("EUDI_ISSUER_CERT_SHA256", "")
         self._pins = {x.strip().lower() for x in pins.split(",")} if pins else set()
         self._token = env.get("EUDI_VERIFIER_TOKEN", "")
@@ -250,7 +272,10 @@ class Verifier:
             raise VerifierError("Verifier inaccessible or invalid reply") from None
 
     def start(self, claims, redirect_uri_template: str | None = None) -> Transaction:
-        _check_claims(claims)
+        _check_claims(claims, self.bank_enabled)
+        use = self._age_use if "age_over_18" in claims else self._use
+        if tuple(claims) == BANK_CLAIMS:
+            use = self._bank_use
         nonce = secrets.token_urlsafe(32)
         request = {
             "profile": "haip",
@@ -258,7 +283,7 @@ class Verifier:
             "response_mode": "direct_post.jwt",
             "jar_mode": "by_reference",
             "request_uri_method": "post",
-            "intended_use_id": self._age_use if "age_over_18" in claims else self._use,
+            "intended_use_id": use,
             "dcql_query": {"credentials": [{
                 "id": "pid",
                 "format": "dc+sd-jwt",
@@ -291,7 +316,7 @@ class Verifier:
         return Transaction(tx_id, link, nonce)
 
     def poll(self, transaction_id: str, nonce: str, claims, response_code: str | None = None) -> Outcome:
-        _check_claims(claims)
+        _check_claims(claims, self.bank_enabled)
         if (not isinstance(transaction_id, str) or not _ID.fullmatch(transaction_id)
                 or not isinstance(nonce, str) or not _ID.fullmatch(nonce)):
             raise VerifierError("Invalid saved transaction")

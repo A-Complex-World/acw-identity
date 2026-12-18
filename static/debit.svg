@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 400">
+  <defs>
+    <linearGradient id="foil" x2="1" y2=".6">
+      <stop stop-color="#f6db97"/><stop offset=".23" stop-color="#fff5ce"/>
+      <stop offset=".5" stop-color="#c5a567"/><stop offset=".68" stop-color="#fbebbf"/>
+      <stop offset="1" stop-color="#d5ac6d"/>
+    </linearGradient>
+    <linearGradient id="silk" gradientUnits="userSpaceOnUse" x1="120" x2="640" y1="0" y2="0">
+      <stop stop-color="#fff" stop-opacity=".06"/><stop offset=".52" stop-color="#fff" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".15"/>
+    </linearGradient>
+    <path id="arc" d="M-50 237C170 331 246 141 395 136S551 291 751 165"/>
+    <g id="lines">
+      <use xlink:href="#arc"/><use xlink:href="#arc" y="7"/>
+      <use xlink:href="#arc" y="14"/><use xlink:href="#arc" y="21"/>
+      <use xlink:href="#arc" y="28"/><use xlink:href="#arc" y="35"/>
+    </g>
+  </defs>
+  <g fill="none" stroke="url(#silk)" stroke-width="1.2" transform="rotate(-16 320 200)">
+    <use xlink:href="#lines" y="-25"/><use xlink:href="#lines" y="17"/>
+    <use xlink:href="#lines" y="59"/><use xlink:href="#lines" y="101"/>
+  </g>
+  <path d="M47 89V42h14l26 28V42h14v47H87L61 61v28z" fill="#d2ff96"/>
+  <g transform="translate(48 163)" stroke="#82643c" stroke-width="1.8">
+    <rect width="83" height="65" rx="11" fill="url(#foil)"/>
+    <path d="M0 19H26L35 11V0M0 46H26L35 54V65M26 19V46M83 19H57L48 11V0M83 46H57L48 54V65M57 19V46" fill="none"/>
+  </g>
+  <path d="M153 188q6 8 0 16m8 -23q11 15 0 30m8 -37q16 22 0 44m8 -51q21 29 0 58" stroke="#fff" opacity=".8" stroke-width="3.7" fill="none" stroke-linecap="round"/>
+  <circle cx="533" cy="321" r="36" fill="#d2ff96"/>
+  <circle cx="574" cy="321" r="36" fill="#fff" opacity=".69"/>
+</svg>
