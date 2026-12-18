@@ -19,8 +19,8 @@ from eudi.prepare import fingerprint, objects, verify_jar
 
 
 def run(settings, app_port, wallet_port, *, test_response=None, expected="declined",
-        webkit=False, showcase=False, guest=None, underage=False):
-    showcase = bool(showcase or guest)
+        webkit=False, showcase=False, guest=None, underage=False, direct=False):
+    showcase = bool(showcase or guest or direct)
     origin = settings["ACW_BASE_URL"]
     wallet = settings["EUDI_WALLET_ORIGIN"]
     # Preserve HTTPS browser cookie and origin semantics, but route only to local ports.
@@ -78,14 +78,26 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
             expect(admin.locator("#qr")).to_have_count(0)
             admin.locator("#pass").fill(password)
             admin.locator("#unlock button").click()
-            admin.locator('[data-action="create"]').click()
-            qr = admin.locator("#qr")
-            handoff = admin.locator("dialog a")
         elif showcase:
             expect(admin.locator("#showcase")).to_be_visible()
             admin.goto(origin + admin.locator("#showcase").get_attribute("href"))
-            for action in ("bank", "live", "create"):
+            for action in ("bank", "live"):
                 admin.locator(f'[data-action="{action}"]').click()
+        if showcase:
+            expect(admin.locator('[data-action="direct"]')).to_have_attribute("aria-pressed", "true")
+            if guest and not direct:
+                # Switching methods must retire the original QR before the
+                # browser link is created. Keep the two requests independent.
+                admin.locator('[data-action="create"]').click()
+                expect(admin.locator("#qr.direct")).to_be_visible()
+                with admin.expect_response(origin + "/showcase/cancel") as cancelled:
+                    admin.locator('[data-action="switch"]').click()
+                assert cancelled.value.json()["status"] == "cancelled"
+                expect(admin.locator("#qr")).to_have_count(0)
+                expect(admin.locator('[data-action="camera"]')).to_have_attribute("aria-pressed", "true")
+            elif not direct:
+                admin.locator('[data-action="camera"]').click()
+            admin.locator('[data-action="create"]').click()
             qr = admin.locator("#qr")
             handoff = admin.locator("dialog a")
         else:
@@ -96,32 +108,38 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
             handoff = admin.get_by_role("link", name="Open link")
         expect(qr).to_be_visible()
         link = zxingcpp.read_barcode(Image.open(BytesIO(qr.screenshot()))).text
-        prefix = "/verify?lang=de#" if showcase else "/verify#"
-        assert link.startswith(origin + prefix) and link == handoff.get_attribute("href")
-        print("Decoded desktop QR and confirmed hosted handoff.")
-        phone = browser.new_page(viewport={"width":390,"height":844}, service_workers="block",
-                                 is_mobile=True, has_touch=True)
-        phone.route("**/*", intercept)
-        phone.goto(link)
-        expect(phone.locator("#heading")).to_have_text("Identität bestätigen" if showcase else "Confirm your identity")
-        assert phone.url == origin+"/verify"
-        expect(phone.locator("#fields")).to_contain_text("Geburtsdatum" if showcase else "Date of birth")
-        expect(phone.locator("#note")).to_contain_text("Kamera-App" if showcase else "Camera app")
-        assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-        proceed = "Auf diesem Gerät fortfahren" if showcase else "Continue on this phone"
-        phone.get_by_role("button", name=proceed).tap()
-        expect(phone.locator("#wallet")).to_be_visible(timeout=12000)
-        primary = phone.get_by_role("link", name="d-you öffnen" if showcase else "Open d-you", exact=True)
-        deep = urlsplit(primary.get_attribute("href"))
-        assert deep.scheme == "openid4vp"
-        alternate = phone.locator("#alternate")
-        expect(alternate).to_be_hidden()
-        # An automated browser cannot launch the iPhone app. Observe the tap
-        # without sending the private URL to a desktop protocol handler.
-        primary.evaluate("el => el.addEventListener('click', e => e.preventDefault())")
-        primary.tap()
-        expect(alternate).to_be_visible()
-        assert urlsplit(alternate.get_attribute("href")) == deep._replace(scheme="haip-vp")
+        if direct:
+            deep = urlsplit(link)
+            assert deep.scheme == "openid4vp" and not deep.fragment
+            expect(handoff).to_have_count(0)
+            print("Decoded direct OpenID4VP QR without a phone browser.")
+        else:
+            prefix = "/verify?lang=de#" if showcase else "/verify#"
+            assert link.startswith(origin + prefix) and link == handoff.get_attribute("href")
+            print("Decoded desktop QR and confirmed hosted handoff.")
+            phone = browser.new_page(viewport={"width":390,"height":844}, service_workers="block",
+                                     is_mobile=True, has_touch=True)
+            phone.route("**/*", intercept)
+            phone.goto(link)
+            expect(phone.locator("#heading")).to_have_text("Identität bestätigen" if showcase else "Confirm your identity")
+            assert phone.url == origin+"/verify"
+            expect(phone.locator("#fields")).to_contain_text("Geburtsdatum" if showcase else "Date of birth")
+            expect(phone.locator("#note")).to_contain_text("Kamera-App" if showcase else "Camera app")
+            assert phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            proceed = "Auf diesem Gerät fortfahren" if showcase else "Continue on this phone"
+            phone.get_by_role("button", name=proceed).tap()
+            expect(phone.locator("#wallet")).to_be_visible(timeout=12000)
+            primary = phone.get_by_role("link", name="d-you öffnen" if showcase else "Open d-you", exact=True)
+            deep = urlsplit(primary.get_attribute("href"))
+            assert deep.scheme == "openid4vp"
+            alternate = phone.locator("#alternate")
+            expect(alternate).to_be_hidden()
+            # An automated browser cannot launch the iPhone app. Observe the tap
+            # without sending the private URL to a desktop protocol handler.
+            primary.evaluate("el => el.addEventListener('click', e => e.preventDefault())")
+            primary.tap()
+            expect(alternate).to_be_visible()
+            assert urlsplit(alternate.get_attribute("href")) == deep._replace(scheme="haip-vp")
         query = parse_qs(deep.query)
         assert query["client_id"] == ["x509_hash:"+settings["ACW_ACCESS_HASH"]]
         uri, = query["request_uri"]
@@ -153,18 +171,21 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
             browser.close()
             return
         assert reply.status_code == 200, reply.status_code
-        redirect = reply.json()["redirect_uri"]
-        assert redirect.startswith(origin+"/return#")
-        # A scanner's isolated browser and the default browser do not share
-        # the initial cookie. This return must not consume the response.
-        other = browser.new_page(service_workers="block")
-        other.route("**/*", intercept)
-        other.goto(redirect)
-        expect(other.locator("#outcome")).to_have_text("Browser session unavailable")
-        expect(other.locator("#message")).to_contain_text("Camera app")
-        expect(other.locator("#retry")).to_be_hidden()
-        other.close()
-        phone.goto(redirect)
+        if direct:
+            assert not reply.content or "redirect_uri" not in reply.json()
+        else:
+            redirect = reply.json()["redirect_uri"]
+            assert redirect.startswith(origin+"/return#")
+            # A scanner's isolated browser and the default browser do not share
+            # the initial cookie. This return must not consume the response.
+            other = browser.new_page(service_workers="block")
+            other.route("**/*", intercept)
+            other.goto(redirect)
+            expect(other.locator("#outcome")).to_have_text("Browser session unavailable")
+            expect(other.locator("#message")).to_contain_text("Camera app")
+            expect(other.locator("#retry")).to_be_hidden()
+            other.close()
+            phone.goto(redirect)
         outcome, label = {"declined":("Request declined","Declined"),
                           "verified":("Wallet test complete","Sandbox verified"),
                           "failed":("Check unsuccessful","Failed")}[expected]
@@ -172,13 +193,14 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
             heading = {"verified":"Testausweis bestätigt", "declined":"Freigabe abgelehnt",
                        "failed":"Prüfung fehlgeschlagen"}[expected]
             outcome = "Wallet-Test abgeschlossen" if expected == "verified" else heading
-        expect(phone.locator("#outcome")).to_have_text(outcome,timeout=30000)
+        if not direct:
+            expect(phone.locator("#outcome")).to_have_text(outcome,timeout=30000)
         if showcase:
             if expected == "verified" and guest == "shop":
                 heading = "Altersgrenze nicht erreicht" if underage else "Alter bestätigt"
             expect(admin.locator("#stage h1")).to_have_text(heading, timeout=12000)
             expect(admin.locator("body")).not_to_contain_text("Mustermann")
-            expect(admin.locator(".reference")).to_have_count(int(expected == "verified" and not guest))
+            expect(admin.locator(".reference")).to_have_count(int(expected == "verified" and not guest and not direct))
             expect(handoff).to_have_count(0)
             if guest and expected == "verified":
                 if guest == "supplier":
@@ -192,6 +214,18 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
                     expect(admin.locator("#stage h1")).to_have_text(
                         "Bestellung eingegangen" if guest == "shop" else "Antrag in Prüfung")
             if guest:
+                if not direct:
+                    admin.set_viewport_size({"width":390,"height":844})
+                    admin.locator('#bar [data-action="reset"]').click()
+                    admin.locator('[data-action="live"]').click()
+                    expect(admin.locator('[data-action="camera"]')).to_have_attribute("aria-pressed", "true")
+                    admin.locator('[data-action="create"]').click()
+                    expect(admin.locator("dialog a.primary")).to_be_visible()
+                    expect(admin.locator("#qr")).to_be_hidden()
+                    admin.locator(".other-phone summary").click()
+                    expect(admin.locator("#qr")).to_be_visible()
+                    admin.locator(".cancel-check").click()
+                    expect(admin.locator("#stage h1")).to_have_text("Prüfung abgebrochen")
                 operator.locator("#demo-password").click()
                 operator.locator('[data-action="revoke-demo"]').click()
                 expect(operator.locator("#modal")).not_to_be_visible()
@@ -204,7 +238,8 @@ def run(settings, app_port, wallet_port, *, test_response=None, expected="declin
                 expect(admin.locator("#claims-data")).to_have_count(0)
         expect(qr).to_have_count(0)
         screen = "showcase" if showcase else "console"
-        print(f"Encrypted response ({expected}), same-browser callback and {screen} refresh passed.")
+        path = "direct scan" if direct else "same-browser callback"
+        print(f"Encrypted response ({expected}), {path} and {screen} refresh passed.")
         browser.close()
 
 
@@ -214,9 +249,10 @@ if __name__ == "__main__":
     parser.add_argument("app_port", type=int)
     parser.add_argument("wallet_port", type=int)
     parser.add_argument("--webkit", action="store_true", help="Run the same handoff in Playwright WebKit")
+    parser.add_argument("--direct", action="store_true", help="Scan directly in the isolated d-you showcase")
     parser.add_argument("--showcase", action="store_true", help="Start a bank demo from Customer demos")
     parser.add_argument("--guest", choices=["bank","shop","supplier"],
                         help="Issue a demo password and test a separate guest browser on this disposable stack")
     args = parser.parse_args()
     settings = dict(line.split("=",1) for line in args.settings.read_text().splitlines() if "=" in line)
-    run(settings, args.app_port, args.wallet_port, webkit=args.webkit, showcase=args.showcase, guest=args.guest)
+    run(settings, args.app_port, args.wallet_port, webkit=args.webkit, showcase=args.showcase, guest=args.guest, direct=args.direct)

@@ -132,6 +132,14 @@ dialog::backdrop {background:#080e11a6;backdrop-filter:blur(4px)}
 .wallet-body input:focus-visible+span {outline:3px solid #3684fa}
 .wallet-body input:checked+span {color:var(--accent);border-color:var(--accent);background:var(--tint)}
 #qr {width:min(100%,246px);margin:12px auto}
+#qr.direct {width:min(100%,300px,38vh)}
+.methods {display:flex;gap:4px;padding:4px;border:1px solid var(--edge);background:#f4f6f3;border-radius:12px;margin:18px 0 10px}
+.methods button {flex:1;padding:12px 4px;font-size:14px;line-height:1.35;font-weight:750;border-radius:8px;color:var(--body)}
+.methods button[aria-pressed=true] {background:var(--accent);color:white}
+.method-note {font-size:14px;font-weight:650;color:var(--accent);margin-bottom:16px}
+.cancel-check {width:100%;margin-top:8px;padding:8px;font-size:14px;text-decoration:underline;color:var(--body)}
+.other-phone {margin-top:18px;text-align:center;color:var(--accent);font-size:14px;font-weight:700}
+.other-phone summary {cursor:pointer;padding:6px}
 .wallet-body a,.warning {margin-top:18px}
 .warning {color:#824328;font-size:14px}
 .pending {justify-content:center;gap:6px;margin-bottom:14px}
@@ -247,6 +255,8 @@ dialog::backdrop {background:#080e11a6;backdrop-filter:blur(4px)}
 #guide h2 {display:flex;align-items:center;gap:15px;font-size:clamp(22px,3vw,30px);margin-bottom:20px}
 #guide h2 span {font:var(--mono);letter-spacing:.04em;border-radius:50%;background:var(--tint);color:var(--accent);padding:11px}
 #guide h3 {margin:0 0 6px}
+#guide .alternative {margin-top:24px}
+#guide .alternative+p+p {margin-top:12px}
 .stores {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .stores>div {display:flex;flex-direction:column;background:#f5f7f4;padding:20px;border-radius:14px}
 .stores p {font-size:15px;margin-bottom:12px;flex:1}

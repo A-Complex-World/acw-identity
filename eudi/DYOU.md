@@ -2,7 +2,7 @@
 
 Use a synthetic German PID. This stack tests a wallet presentation and a manual KYC review. It does not check authority to represent a business or establish regulatory compliance. The existing Identity Dockerfile alone runs the simulator.
 
-For customer meetings use [the showcase instructions](../SHOWCASE.md). The setup guide at `/showcase/setup` works without a login. The identity service manages guest passwords in memory. No extra deployment secret is required.
+For customer meetings use [the showcase instructions](../SHOWCASE.md). The setup guide at `/showcase/setup` works without a login. Desktop demos default to scanning in the sandbox app. For the hosted flow choose **Camera & browser**. The identity service manages guest passwords in memory. No extra deployment secret is required.
 
 ## Dokploy handoff
 

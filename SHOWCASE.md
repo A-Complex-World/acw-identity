@@ -18,10 +18,15 @@ Open `/showcase` on the [d-you sandbox stack](eudi/DYOU.md). Use **EN** to switc
 
 ## Scan a fresh QR in any scenario
 
-1. Choose a scenario and **Mit d-you prüfen · QR-Code**. If prompted, use the temporary demo password. Check the requested fields, then choose **QR-Code erstellen**.
-2. On iPhone, scan using Camera in Photo mode and open a regular Safari tab. Avoid Code Scanner in Control Center. On a single device choose **Auf diesem Gerät öffnen** instead.
-3. Choose **Auf diesem Gerät fortfahren → d-you öffnen**. Check A Complex World GmbH, the purpose and the requested test fields in the wallet. Approve only inside d-you and return to the same browser. The desktop updates automatically.
-4. Use **Neu starten** to repeat or **Alle Demos** to switch scenarios. Each check needs a new scan. Keep the QR private and cancel unused requests. Closing a tab by itself leaves a link open until expiry.
+Open the demo in a browser on your Mac or PC and keep d-you Sandbox on your phone. Choose a scenario and **Mit d-you prüfen · QR-Code**. If prompted, use the temporary demo password. Check the requested fields. Use one of the following options.
+
+- **d-you Scanner** is the desktop default. Select **QR-Code erstellen**. Open the scanner inside d-you Sandbox and scan the code from the computer. Check A Complex World GmbH, the purpose and the test fields. Approve only inside d-you. The computer displays the result automatically. ACW accepts the direct result for up to three minutes.
+- **Kamera & Browser** opens the hosted verification. If the in-app scanner cannot read the code, choose **Zu Kamera & Browser wechseln**, then **QR-Code erstellen**. Scan the fresh QR with the phone's Camera app. On iPhone, use Camera in Photo mode and a regular Safari tab. Avoid Code Scanner in Control Center.
+- **On the same phone** the browser option is preselected. Choose **Prüfung starten → Auf diesem Gerät öffnen**. In the new tab choose **Auf diesem Gerät fortfahren → d-you öffnen**. Check the requester and fields in the wallet. Return in the same browser and switch back to the demo tab.
+
+Switching methods cancels the previous check in ACW. Always scan the newest code. Keep the QR private and cancel unused requests. Closing a tab by itself leaves a link open until expiry. Use **Neu starten** to repeat or **Alle Demos** to switch scenarios.
+
+Direct scanning is for supervised sandbox trials only. It cannot bind the desktop browser to the wallet holder and a forwarded QR could be used by another tester. Only scan codes you just requested in person. Every direct scan is isolated, even if launched through the operator console.
 
 The German identity registration requests first name, family name and birth date in all three scenarios. The real check always uses the existing signed sandbox PID, issuer trust, status and holder-binding checks. A failed or declined request cannot complete the wallet step. The presentation screen receives no names or birth dates. No real account, payment, contract or supplier record is created.
 
@@ -29,7 +34,7 @@ The German identity registration requests first name, family name and birth date
 
 > „Die Wallet bestätigt die Identität. Über die Kontoeröffnung entscheidet die Bank separat.“
 
-After **Testausweis bestätigt**, submit the fictional application. For an operator-led KYC review, open **Customer demos** from the console in the desired workspace and choose the bank example. This special bank path creates the usual workspace session and displays its reference for follow-up under **Sessions**. Normal [retention and access rules](README.md#data-handling-and-boundaries) and configured default-workspace webhooks apply. Opening the gallery directly or reloading it returns to isolated mode.
+After **Testausweis bestätigt**, submit the fictional application. For an operator-led KYC review, open **Customer demos** from the console in the desired workspace and choose the bank example with **Kamera & Browser**. This special bank path creates the usual workspace session and displays its reference for follow-up under **Sessions**. Normal [retention and access rules](README.md#data-handling-and-boundaries) and configured default-workspace webhooks apply. Opening the gallery directly or reloading it returns to isolated mode.
 
 ### Weitrot · Alter nachweisen
 
@@ -47,10 +52,10 @@ After scanning, choose the €10,000 sample mandate for the €24,000 order. Rep
 
 One generated demo password is active across the installation for two hours. **Demo password → Revoke** ends guest access and cancels pending guest requests. Replacing the password also revokes the previous one. Restarting Identity invalidates the demo password, guest sessions and isolated checks. Admin access stays separate. Only a signed-in operator can issue a password.
 
-Guest sessions use an opaque, Secure, HttpOnly cookie. The phone needs only its signed one-session link. Guest status and cancellation require the initiating browser. Isolated checks create no workspace records, API keys, claim cache entries, reviews or webhooks. ACW keeps the demo state and any age decision in memory until at most one minute past the ten-minute link expiry. Guest links expire sooner if the password ends. The wallet and verifier have their own data lifecycles.
+Guest sessions use an opaque, Secure, HttpOnly cookie. The phone needs only its signed one-session link. Guest status and cancellation require the initiating browser. Isolated checks create no workspace records, API keys, claim cache entries, reviews or webhooks. ACW keeps the demo state and any age decision in memory until cleanup about one minute after expiry. Direct scans expire after three minutes and hosted links after ten minutes. Guest links expire sooner if the password ends. The wallet and verifier have their own data lifecycles.
 
 Limits apply per installation, with ten failed password attempts per minute, 64 guest logins per password, 20 new checks per minute, 40 pending checks and at most five pending per browser session.
 
 ## Verification
 
-Run the [browser journey](README.md#run-the-checks) for the operator simulator and the guide. On a **disposable local** d-you stack use `python -m tests.dyou_smoke <settings-file> <identity-port> <wallet-port> --guest shop` to issue a temporary password, start a QR in a separate guest browser, send an encrypted refusal and revoke access. This replaces any previous demo password on that stack. Also try `--guest bank`, `--guest supplier`, `--showcase` for the workspace bank path and `--webkit` for WebKit. Confirm the native app launch separately on a physical phone after deployment.
+Run the [browser journey](README.md#run-the-checks) for the operator simulator and the guide. On a **disposable local** d-you stack use `python -m tests.dyou_smoke <settings-file> <identity-port> <wallet-port> --guest shop` to issue a temporary password, start a QR in a separate guest browser, send an encrypted refusal and revoke access. This replaces any previous demo password on that stack. Append `--direct` for the d-you scanner QR, with no hosted browser or return code. Without it, the guest test switches to the hosted flow and also checks the mobile option. Also try `--guest bank`, `--guest supplier`, `--showcase` for the workspace bank path and `--webkit` for WebKit. Confirm the native app launch separately on a physical phone after deployment.

@@ -20,8 +20,8 @@ function render() {
     <a class="backlink" href="${home}">← &nbsp; ${t('Alle Demos','All demos')}</a>
     <div class="eyebrow"><i></i>${t('Anleitung · Testumgebung','Setup guide · Sandbox')}</div>
     <h1>${t('d-you einrichten','Set up d-you')}<em>.</em></h1>
-    <p class="lead">${t('Für die ACW-Demos brauchen Sie die d-you Sandbox und einen simulierten Ausweis. Halten Sie das Demo-Passwort Ihres Gastgebers bereit.',
-      'For ACW demos, use the d-you Sandbox app and a simulated ID. Have the demo password from your host ready.')}</p>
+    <p class="lead">${t('Für die QR-Demo zeigen Sie den Code auf Ihrem Mac oder PC an. Auf Ihrem Smartphone brauchen Sie die d-you Sandbox mit einem simulierten Ausweis. Halten Sie das Demo-Passwort Ihres Gastgebers bereit.',
+      'For the QR demo, display the code on your Mac or PC. Use d-you Sandbox with a simulated ID on your phone. Have the demo password from your host ready.')}</p>
     <section>
       <h2><span>01</span>${t('Sandbox-App installieren','Install the sandbox app')}</h2>
       <div class="stores">
@@ -58,15 +58,18 @@ function render() {
     <section>
       <h2><span>03</span>${t('Eine Demo ausprobieren','Try a demo')}</h2>
       <ol>
-        <li>${t('Öffnen Sie eine Demo und wählen Sie „Mit d-you prüfen“. Geben Sie bei Bedarf das Demo-Passwort ein und wählen Sie „QR-Code erstellen“.',
-          'Open a demo and choose “Verify with d-you”. Enter the demo password if prompted, then choose “Create QR code”.')}</li>
-        <li>${t('Scannen Sie den QR-Code mit der Smartphone-Kamera. Nutzen Sie auf dem iPhone die Kamera-App im Fotomodus und einen normalen Safari-Tab. Lassen Sie den Codescanner im Kontrollzentrum geschlossen.',
-          'Scan with the phone camera. On iPhone, use Camera in Photo mode and a regular Safari tab. Avoid Code Scanner in Control Center.')}</li>
-        <li>${t('Bereits am Smartphone? Wählen Sie stattdessen „Auf diesem Gerät öffnen“. Tippen Sie auf „Auf diesem Gerät fortfahren“ und „d-you öffnen“.',
-          'Already on your phone? Choose “Open on this device” instead. Tap “Continue on this phone” and “Open d-you”.')}</li>
-        <li>${t('Prüfen Sie A Complex World GmbH, Zweck und Testdaten in d-you. Bestätigen Sie nur dort. Kehren Sie in denselben Browser zurück. Die Demo zeigt das Ergebnis automatisch.',
-          'Check A Complex World GmbH, the purpose and the test data in d-you. Approve only in the wallet. Return to the same browser. The demo updates automatically.')}</li>
+        <li>${t('Wählen Sie in einer Demo „Mit d-you prüfen“. Geben Sie bei Bedarf das Demo-Passwort ein.',
+          'Choose “Verify with d-you” in a demo. Enter the demo password if prompted.')}</li>
+        <li>${t('Am Computer ist „d-you Scanner“ vorausgewählt. Wählen Sie „QR-Code erstellen“ und scannen Sie den Code direkt in der d-you Sandbox. Verwenden Sie nur einen vor Ort selbst gestarteten Code. Er gilt höchstens drei Minuten.',
+          'On a computer, “d-you scanner” is selected by default. Choose “Create QR code” and scan inside d-you Sandbox. Only scan a code you started in person. It lasts up to three minutes.')}</li>
+        <li>${t('Prüfen Sie A Complex World GmbH, Zweck und Testdaten in d-you. Bestätigen Sie nur dort. Die Demo zeigt das Ergebnis automatisch.',
+          'Check A Complex World GmbH, the purpose and test data in d-you. Approve only in the wallet. The demo updates automatically.')}</li>
       </ol>
+      <h3 class="alternative">${t('Kamera & Browser','Camera & browser')}</h3>
+      <p>${t('Falls der App-Scanner den Code nicht erkennt, wählen Sie „Zu Kamera & Browser wechseln“ und erstellen Sie einen neuen QR-Code. Scannen Sie ihn mit der Kamera-App. Auf dem iPhone verwenden Sie Safari und vermeiden den Codescanner im Kontrollzentrum.',
+        'If the scanner cannot read the code, choose “Switch to camera & browser” and create a fresh QR code. Scan it with Camera. On iPhone, use Safari and avoid Code Scanner in Control Center.')}</p>
+      <p>${t('Bereits am Smartphone? Wählen Sie „Kamera & Browser“, „Prüfung starten“ und „Auf diesem Gerät öffnen“. Tippen Sie im Browser auf „Auf diesem Gerät fortfahren“ und „d-you öffnen“. Kehren Sie nach der Freigabe in denselben Browser zurück.',
+        'On your phone, choose “Camera & browser”, “Start check” and “Open on this device”. In the browser, choose “Continue on this phone” and “Open d-you”. After approval return to the same browser.')}</p>
       <a class="primary" href="${home}">${t('Zu den Demos','Go to demos')} →</a>
     </section>
     <details><summary>${t('Safari meldet eine ungültige Adresse oder die Rückkehr schlägt fehl','Safari reports an invalid address or the return fails')}</summary>

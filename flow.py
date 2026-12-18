@@ -81,7 +81,12 @@ def router(store, verifier, demos):
         return store.finish(db, row, status, claims)
 
     def lookup(db, sid, pending=True):
-        row = demos.rows.get(sid) or db.execute("SELECT * FROM sessions WHERE id=?", (sid,)).fetchone()
+        # A scanner transaction has no hosted link or phone return cookie.
+        row = demos.rows.get(sid)
+        if row and row["method"] != "camera":
+            raise HTTPException(404, "Invalid or unavailable link.")
+        if not row:
+            row = db.execute("SELECT * FROM sessions WHERE id=?", (sid,)).fetchone()
         if not row:
             raise HTTPException(404, "Invalid or unavailable link.")
         if row["status"] == "pending" and row["expires"] <= time.time():

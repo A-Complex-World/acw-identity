@@ -87,8 +87,10 @@ let scene, phase, choice, quantity, live, current, timer, error, busy;
 const workspace = entry.get('workspace');
 let presenter = null;
 let access = {dyou:false, unlocked:false};
-const workspaceRun = () => scene==='bank' && !!presenter;
+let direct = false;
+const workspaceRun = () => scene==='bank' && !!presenter && !direct;
 const sandbox = () => access.dyou || presenter?.provider === 'eudi_sandbox';
+const smallScreen = () => window.matchMedia('(max-width: 759px)').matches;
 const guide = () => '/showcase/setup' + (english?'#lang=en':'');
 const mode = () => live ? (sandbox() ? 'd-you · Sandbox' : 'ACW Simulator') : 'Simulation';
 
@@ -155,6 +157,7 @@ function product(c) {
 function disclosure() {
   const data = t('A Complex World GmbH fragt Vorname, Nachname und Geburtsdatum aus dem Testausweis ab. ',
     'A Complex World GmbH requests first name, last name and birth date from your test ID. ');
+  if (!live && presenter && scene==='bank' && access.dyou) return data + t('Für die KYC-Prüfung in der Konsole wählen Sie „Kamera & Browser“.','Choose “Camera & browser” for KYC review in the console.');
   if (workspaceRun()) return data + t('Dieser Testfall wird im aktiven Arbeitsbereich angelegt. Die Angaben bleiben auf diesem Bildschirm verborgen.',
     'This creates a test in the active workspace. This screen hides those values.');
   if (scene==='shop') return data + t('ACW berechnet daraus das Alter. Der Shop sieht nur das Ergebnis für 18+.',
@@ -270,6 +273,19 @@ function consent() {
     <div class="controls">${button('share',c.grant,'check')}${button('decline',t('Ablehnen','Decline'),'','secondary')}</div>`;
 }
 
+function methods() {
+  if (!access.dyou) return '';
+  return `<div class="methods" role="group" aria-label="${t('QR-Code auswählen','Choose QR type')}">
+    ${button('direct',t('d-you Scanner','d-you scanner'),'','','aria-pressed="'+direct+'"')}
+    ${button('camera',t('Kamera & Browser','Camera & browser'),'','','aria-pressed="'+!direct+'"')}
+  </div>
+  <p class="method-note">${direct ?
+    t('Direkt in der d-you Sandbox scannen. Nur vor Ort mit Testdaten. Kein Eintrag in der Konsole.',
+      'Scan inside d-you Sandbox. Use test data in person only. No console record.') :
+    t('Mit der Smartphone-Kamera scannen oder den Link auf diesem Gerät öffnen.',
+      'Scan with the phone camera or open the link on this device.')}</p>`;
+}
+
 function walletBody() {
   if (!live) return consent();
   if (busy) return `<h2 id="dialog-title">${t('Bitte warten …','Please wait…')}</h2>`;
@@ -292,19 +308,33 @@ function walletBody() {
       'The service is unavailable or the session has expired. Check the connection and restart the demo if needed.')}</p>
     <div class="controls">${button('retry',t('Erneut versuchen','Retry'),'reset')}
       ${button('leave',t('Demo verlassen','Exit demo'),'','secondary')}</div>`;
-  if (!current?.ticket) return `<h2 id="dialog-title">${sandbox()?t('Testausweis bereithalten','Have your test ID ready'):t('Testfall starten','Start a test case')}</h2>
+  const phone = sandbox() && !direct && smallScreen();
+  if (!current?.ticket && !current?.qr) return `<h2 id="dialog-title">${sandbox()?t('Testausweis bereithalten','Have your test ID ready'):t('Testfall starten','Start a test case')}</h2>
+    ${methods()}
     <p>${disclosure()}</p>
     ${workspaceRun() && presenter.hooks?`<p class="warning">${t('Der konfigurierte Webhook erhält den Sitzungsstatus.','The configured webhook will receive session status updates.')}</p>`:''}
-    <div class="controls">${button('create',sandbox()?t('QR-Code erstellen','Create QR code'):t('Sitzung erstellen','Create session'))}</div>
+    <div class="controls">${button('create',phone?t('Prüfung starten','Start check'):
+      sandbox()?t('QR-Code erstellen','Create QR code'):t('Sitzung erstellen','Create session'))}</div>
     ${sandbox()?`<a class="setup-help" href="${guide()}" target="_blank" rel="noopener noreferrer">${t('d-you einrichten','Set up d-you')}</a>`:''}`;
-  return `<h2 id="dialog-title">${sandbox()?t('Mit der Kamera scannen','Scan with Camera'):t('Testdaten teilen','Share test data')}</h2>
-    ${sandbox()?`<img id="qr" src="${current.qr}" alt="${t('QR-Code für den Testausweis','QR code for the test ID')}">
-      <p>${t('Auf dem iPhone die Kamera-App verwenden. In Safari „Auf diesem Gerät fortfahren“ und „d-you öffnen“ wählen.',
-        'On iPhone, use Camera. In Safari choose “Continue on this phone”, then “Open d-you”.')}</p>`:''}
-    <a class="secondary" target="_blank" rel="noopener noreferrer" href="${esc(current.url)}">${sandbox()?t('Auf diesem Gerät öffnen','Open on this device'):t('Im Simulator öffnen','Open in simulator')}${icon('arrow')}</a>
+  const heading = phone ? t('Auf dem Smartphone','Continue on your phone') : direct ? t('In d-you scannen','Scan in d-you') :
+    sandbox()?t('Mit der Kamera scannen','Scan with Camera'):t('Testdaten teilen','Share test data');
+  const image = sandbox() ? `<img id="qr" class="${direct?'direct':''}" src="${current.qr}" alt="${t('QR-Code für den Testausweis','QR code for the test ID')}">` : '';
+  const instructions = direct ? t('Öffnen Sie auf Ihrem Smartphone den Scanner in der d-you Sandbox. Prüfen Sie A Complex World GmbH und die Testdaten, bevor Sie zustimmen. Teilen Sie den QR-Code nicht.',
+    'On your phone, open the scanner in d-you Sandbox. Check A Complex World GmbH and the test data before approving. Keep the QR private.') :
+    phone ? t('Im nächsten Tab „Auf diesem Gerät fortfahren“ und „d-you öffnen“ wählen. Nach der Freigabe zur Demo zurückkehren.',
+      'In the new tab choose “Continue on this phone” and “Open d-you”. Return to the demo after approval.') :
+      t('Auf dem iPhone die Kamera-App verwenden. In Safari „Auf diesem Gerät fortfahren“ und „d-you öffnen“ wählen.',
+        'On iPhone, use Camera. In Safari choose “Continue on this phone”, then “Open d-you”.');
+  return `<h2 id="dialog-title">${heading}</h2>
+    ${phone?'':image}
+    ${sandbox()?`<p>${instructions}</p>`:''}
+    ${direct?'':`<a class="${phone?'primary':'secondary'}" target="_blank" rel="noopener noreferrer" href="${esc(current.url)}">${sandbox()?t('Auf diesem Gerät öffnen','Open on this device'):t('Im Simulator öffnen','Open in simulator')}${icon('arrow')}</a>`}
+    ${phone?`<details class="other-phone"><summary>${t('Kamera-QR für ein zweites Gerät','Camera QR for another device')}</summary>${image}</details>`:''}
     <p class="fine pending">${icon('clock')}${t('Warten auf Freigabe bis','Waiting for consent until')}
       ${new Date(current.expires).toLocaleTimeString(english?'en-GB':'de-DE',{hour:'2-digit',minute:'2-digit'})}</p>
-    ${button('close',t('Sitzung abbrechen','Cancel session'),'','secondary')}`;
+    ${access.dyou?button('switch',direct?t('Zu Kamera & Browser wechseln','Switch to camera & browser'):
+      t('Zum d-you Scanner wechseln','Switch to d-you scanner'),'reset','secondary'):''}
+    ${button('close',t('Sitzung abbrechen','Cancel session'),'',access.dyou?'cancel-check':'secondary')}`;
 }
 
 function drawDialog() {
@@ -334,6 +364,7 @@ function show(key) {
   choice=0;
   quantity=1;
   live=false;
+  direct=false;
   current=null;
   error=false;
   draw();
@@ -384,7 +415,8 @@ async function enablePresenter() {
 function handleStatus(result) {
   const {status} = result;
   if (result.provider!==(workspaceRun()?presenter.provider:'eudi_sandbox') || result.type!=='identity' ||
-      (!workspaceRun() && (result.scenario!==scene || result.id!==current.id))) throw new Error();
+      (!workspaceRun() && (result.scenario!==scene || result.id!==current.id ||
+        result.method!==(direct?'direct':'camera')))) throw new Error();
   if (status==='pending') return false;
   const passed = status===(sandbox()?'sandbox_verified':'simulated');
   if (!passed) conclude(['expired','declined','failed','cancelled'].includes(status)?status:'failed');
@@ -432,18 +464,21 @@ async function create() {
   drawDialog();
   try {
     const s=workspaceRun()?await api('/v1/verifications',{type:'identity',reference:current.reference},current.reference):
-      await api('/showcase/start',{scenario:scene,nonce:current.nonce});
+      await api('/showcase/start',{scenario:scene,nonce:current.nonce,method:direct?'direct':'camera'});
     if ((workspaceRun() && s.reference!==current.reference) || !/^vrf_[\w-]{24}$/.test(s.id)) throw new Error();
     current.id=s.id;
     if (handleStatus(s)) return;
-    const url=new URL(s.verification_url);
-    const ticket=url.hash.slice(1);
-    if (url.origin!==location.origin || url.pathname!=='/verify' || url.search || url.username || url.password ||
-        !/^vrf_[\w-]{24}\.[a-f0-9]{64}$/.test(ticket) || !ticket.startsWith(s.id+'.')) throw new Error();
-    if (!english) url.searchParams.set('lang','de');
-    Object.assign(current,{id:s.id,ticket,url:url.href,expires:s.expires_at});
+    current.expires=s.expires_at;
+    if (!direct) {
+      const url=new URL(s.verification_url);
+      const ticket=url.hash.slice(1);
+      if (url.origin!==location.origin || url.pathname!=='/verify' || url.search || url.username || url.password ||
+          !/^vrf_[\w-]{24}\.[a-f0-9]{64}$/.test(ticket) || !ticket.startsWith(s.id+'.')) throw new Error();
+      if (!english) url.searchParams.set('lang','de');
+      Object.assign(current,{ticket,url:url.href});
+    }
     if (sandbox()) {
-      const {qr}=await api('/flow/qr',{ticket,language:english?'en':'de'});
+      const {qr}=direct?s:await api('/flow/qr',{ticket:current.ticket,language:english?'en':'de'});
       if (!/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+=*$/.test(qr)) throw new Error();
       current.qr=qr;
     }
@@ -453,7 +488,7 @@ async function create() {
   if (!error) poll(current);
 }
 
-async function closeWallet() {
+async function closeWallet(switchMethod=false) {
   if (busy) return;
   clearTimeout(timer);
   if (live && current?.id) {
@@ -462,7 +497,11 @@ async function closeWallet() {
     try {
       const result=workspaceRun()?await api('/v1/verifications/'+current.id+'/cancel',{}):
         await api('/showcase/cancel',{id:current.id});
-      handleStatus(result);
+      if (switchMethod && result.status==='cancelled') {
+        current=null;
+        direct=!direct;
+        error=false;
+      } else handleStatus(result);
     } catch (e) {
       failure(e);
     } finally { busy=false; }
@@ -470,6 +509,7 @@ async function closeWallet() {
   } else {
     dismissDialog();
     live=false;
+    direct=false;
     current=null;
     error=false;
     draw();
@@ -495,6 +535,7 @@ stage.addEventListener('click', event=>{
   }
   if (action==='simulate' || action==='live') {
     live=action==='live';
+    direct=live && access.dyou && !smallScreen();
     drawDialog();
   }
 });
@@ -531,6 +572,13 @@ dialog.addEventListener('click',e=>{
   const action=e.target.closest('button')?.dataset.action;
   if (busy) return;
   if (action==='close') return closeWallet();
+  if (action==='switch') return closeWallet(true);
+  if ((action==='camera'||action==='direct') && !current && access.dyou) {
+    direct=action==='direct';
+    drawDialog();
+    dialog.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    return;
+  }
   if (action==='leave') { dismissDialog(); return show(null); }
   if (action==='create'||action==='retry') return create();
   if (live) return;

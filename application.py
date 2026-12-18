@@ -137,7 +137,7 @@ def make_app():
     app.include_router(access.router(demo_passwords=demos.enabled))
     app.include_router(sessions.router(store, access.auth))
     app.include_router(review.router(store, access.auth))
-    app.include_router(demos.router())
+    app.include_router(demos.router(verifier))
     app.include_router(flow.router(store, verifier, demos))
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     schema = app.openapi()

@@ -10,9 +10,12 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
 
 from access import Strict
+from flow import qr_data
 from storage import PROFILES, SESSION_TTL, digest, iso, uid
+from verifier import VerifierError
 
 DEMO_TTL = 2 * 3600
+DIRECT_TTL = 180
 COOKIE = "__Host-acw-demo"
 
 
@@ -27,6 +30,7 @@ class Unlock(Strict):
 class Start(Strict):
     scenario: Literal["bank", "shop", "supplier"]
     nonce: str = Field(pattern=r"^[a-f0-9-]{36}$")
+    method: Literal["camera", "direct"] = "camera"
 
 
 class Session(Strict):
@@ -41,7 +45,7 @@ def adult(birth_date, today):
 
 
 def summary(row):
-    info = {key:row[key] for key in ("id", "status", "scenario", "provider")}
+    info = {key:row[key] for key in ("id", "status", "scenario", "provider", "method")}
     info.update(type="identity", expires_at=iso(row["expires"]))
     if "age_ok" in row:
         info["age_ok"] = row["age_ok"]
@@ -77,6 +81,8 @@ class Showcase:
         elif status not in ("expired", "failed", "cancelled", "declined"):
             status = "failed"
         row["status"] = status
+        row.pop("tx", None)
+        row.pop("qr", None)
         self.store.transactions.pop(row["id"], None)
         return row
 
@@ -117,7 +123,7 @@ class Showcase:
             raise HTTPException(404, "Demo unavailable.")
         return row
 
-    def router(self):
+    def router(self, verifier):
         api = APIRouter(include_in_schema=False)
         store = self.store
 
@@ -182,8 +188,10 @@ class Showcase:
                 owner = self.owner(request)
                 now = int(time.time())
                 row = next((r for r in self.rows.values() if r["owner"] == owner and r["nonce"] == body.nonce), None)
-                if row and row["scenario"] != body.scenario:
-                    raise HTTPException(409, "Different scenario.")
+                if row and (row["scenario"] != body.scenario or row["method"] != body.method):
+                    raise HTTPException(409, "Different demo request.")
+                if row and row["status"] == "pending" and body.method == "direct" and "tx" not in row:
+                    raise HTTPException(409, "Scanner request is starting.")
                 if not row:
                     while self.starts and self.starts[0] <= now - 60:
                         self.starts.popleft()
@@ -191,21 +199,63 @@ class Showcase:
                     if len(self.starts) >= 20 or len(pending) >= 40 or sum(r["owner"] == owner for r in pending) >= 5:
                         raise HTTPException(429, "Demo limit reached.")
                     self.starts.append(now)
-                    expiry = now + SESSION_TTL
+                    expiry = now + (DIRECT_TTL if body.method == "direct" else SESSION_TTL)
                     if owner in self.guests:
                         expiry = min(expiry, self.deadline)
-                    row = dict(id=uid("vrf"), owner=owner, scenario=body.scenario, nonce=body.nonce,
+                    row = dict(id=uid("vrf"), owner=owner, scenario=body.scenario, nonce=body.nonce, method=body.method,
                                status="pending", provider="eudi_sandbox", kind="identity", expires=expiry)
                     self.rows[row["id"]] = row
                 result = summary(row)
-                if row["status"] == "pending":
+                if row["status"] != "pending":
+                    return result
+                if body.method == "camera":
                     result["verification_url"] = store.base_url + "/verify#" + store.ticket(row["id"])
-                return result
+                    return result
+                if "qr" in row:
+                    return {**result, "qr":row["qr"]}
+
+            # Only isolated demos may omit the same-device browser callback.
+            # Never keep the store lock during network calls or QR rendering.
+            try:
+                tx = verifier.start(PROFILES["identity"])
+                qr = qr_data(tx.wallet_url)
+            except VerifierError:
+                with store.lock:
+                    self.finish(row, "failed")
+                raise HTTPException(502, "Cannot start scanner request.") from None
+            with store.lock:
+                row = self.owned(request, row["id"])
+                if row["status"] != "pending":
+                    return summary(row)
+                row.update(tx=tx, qr=qr)
+                return {**summary(row), "qr":qr}
 
         @api.post("/showcase/status")
         def status(request: Request, body: Session):
             with store.lock:
-                return summary(self.owned(request, body.id))
+                row = self.owned(request, body.id)
+                tx = row.get("tx")
+                if not tx or row.get("polling") or time.monotonic() < row.get("next_poll", 0):
+                    return summary(row)
+                row["polling"] = True
+            try:
+                # The verifier validates the original nonce, holder, issuer and status.
+                # The desktop supplies neither the verifier transaction id nor its nonce.
+                outcome = verifier.poll(tx.transaction_id, tx.nonce, PROFILES["identity"])
+                status = {"verified":"sandbox_verified", "pending":"pending", "declined":"declined",
+                          "expired":"expired"}.get(outcome.status, "failed")
+                claims = outcome.claims
+            except VerifierError:
+                status, claims = "failed", None
+            with store.lock:
+                row["polling"] = False
+                row["next_poll"] = time.monotonic() + 1
+                # Re-check the owner and expiry after I/O. Cancellation wins a race
+                # with a late wallet response, including during a method switch.
+                row = self.owned(request, body.id)
+                if status != "pending":
+                    self.finish(row, status, claims)
+                return summary(row)
 
         @api.post("/showcase/cancel")
         def cancel(request: Request, body: Session):
